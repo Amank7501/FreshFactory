@@ -25,7 +25,7 @@ import {
   lockCustomer,
   lockProducts,
   lockZone,
-  orderedAmounts,
+  withinDailyLimits,
 } from '../orders/capacity.js';
 import {
   completeRefund,
@@ -240,19 +240,7 @@ export class PaymentsService {
     // The cutoff promised to the customer counts, even if the slot was changed since.
     if (problem || !slot.zone.active || now >= order.cutoffAt) return false;
 
-    const products = await tx.product.findMany({
-      where: { id: { in: productIds } },
-      include: { dateLimits: onDate },
-    });
-    const ordered = await orderedAmounts(tx, productIds, [date], now, order.id);
-    return products.every((product) => {
-      const limit = product.dateLimits[0]?.limit ?? product.dailyLimit;
-      if (limit === null) return true;
-      const wanted = items
-        .filter((i) => i.productId === product.id)
-        .reduce((sum, i) => sum + i.size * i.quantity, 0);
-      return wanted + (ordered.get(dayKey(product.id, date)) ?? 0) <= limit;
-    });
+    return withinDailyLimits(tx, items, date, now, order.id);
   }
 
   // ---- Provider messages ----
@@ -270,10 +258,13 @@ export class PaymentsService {
     if (stored.processedAt) return;
 
     if (type.startsWith('refund.')) {
-      const refund = gatewayPaymentId
-        ? await this.prisma.refund.findFirst({ where: { payment: { gatewayPaymentId } } })
-        : null;
-      if (refund) await this.processRefund(refund.id);
+      const refunds = gatewayPaymentId
+        ? await this.prisma.refund.findMany({
+            where: { payment: { gatewayPaymentId }, status: { not: 'COMPLETED' } },
+            select: { id: true },
+          })
+        : [];
+      for (const refund of refunds) await this.processRefund(refund.id);
     } else if (gatewayOrderId) {
       const payment = await this.prisma.payment.findUnique({ where: { gatewayOrderId } });
       if (payment) await this.settle(payment.id);
@@ -393,7 +384,7 @@ export class PaymentsService {
     });
   }
 
-  /** True when the money went back another way, such as from the provider's own dashboard. */
+  /** True when all the money went back, for example from the provider's own dashboard. */
   private async isAlreadyReturned(payment: Payment): Promise<boolean> {
     const attempts = await this.gateway.listPayments(payment.gatewayOrderId!).catch(() => []);
     return attempts.some((a) => a.id === payment.gatewayPaymentId && a.status === 'refunded');
@@ -401,18 +392,24 @@ export class PaymentsService {
 
   private async finishRefund(id: string, gatewayRefundId: string | null): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      const { payment } = await tx.refund.findUniqueOrThrow({
+      const refund = await tx.refund.findUniqueOrThrow({
         where: { id },
         include: { payment: { include: { order: true } } },
       });
-      await lockCustomer(tx, payment.order.customerId);
+      const { order } = refund.payment;
+      const now = this.clock.now();
+      await lockCustomer(tx, order.customerId);
       const { count } = await tx.refund.updateMany({
         where: { id, status: { not: 'COMPLETED' } },
-        data: { status: 'COMPLETED', gatewayRefundId, lastError: null, nextTryAt: null },
+        data: {
+          status: 'COMPLETED',
+          gatewayRefundId,
+          lastError: null,
+          nextTryAt: null,
+          completedAt: now,
+        },
       });
-      if (count > 0) {
-        await completeRefund(tx, payment.order, payment.amountPaise, this.clock.now());
-      }
+      if (count > 0) await completeRefund(tx, order, refund, now);
     });
     this.jobs.wake();
   }

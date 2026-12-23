@@ -1,9 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { addDays, businessDate, type Order } from '@freshfactory/contracts';
 import { MaintenanceService } from '../src/jobs/maintenance.service.js';
 import type { Browser, TestApp } from './support.js';
 
-let next = 600_000;
+// Test files can share a database, so each starts at a different place.
+let next = randomInt(100_000, 899_000);
 
 /** Sets up a published product and a delivery area, and offers short helpers for ordering. */
 export async function openShop(t: TestApp) {

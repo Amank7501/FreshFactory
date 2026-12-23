@@ -4,21 +4,27 @@ import { publicConfigSchema, type PublicConfig } from '@freshfactory/contracts';
 import { Public } from '../auth/access.js';
 import { toOpenApi } from '../common/to-open-api.js';
 import { TERMS_VERSION } from '../customers/customers.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { ENV, type Env } from './env.js';
 
 @ApiTags('Config')
 @Public()
 @Controller('config')
 export class ConfigController {
-  constructor(@Inject(ENV) private readonly env: Env) {}
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(SettingsService) private readonly settings: SettingsService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ schema: toOpenApi(publicConfigSchema) })
-  get(): PublicConfig {
+  async get(): Promise<PublicConfig> {
+    const { reportDays, maxPhotos, maxPhotoMb } = await this.settings.getSupport();
     return {
       googleLogin: Boolean(this.env.GOOGLE_CLIENT_ID),
       ordering: this.env.PAYMENT_PROVIDER !== 'none',
       termsVersion: TERMS_VERSION,
+      support: { reportDays, maxPhotos, maxPhotoMb },
     };
   }
 }

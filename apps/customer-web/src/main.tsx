@@ -19,6 +19,9 @@ import { NotFoundPage } from './pages/not-found.js';
 import { OrderPage } from './pages/order.js';
 import { OrdersPage } from './pages/orders.js';
 import { ProductPage } from './pages/product.js';
+import { ReportPage } from './pages/report.js';
+import { SupportPage } from './pages/support.js';
+import { TicketPage } from './pages/ticket.js';
 import { WelcomePage } from './pages/welcome.js';
 import { RequireCustomer } from './session.js';
 
@@ -47,6 +50,9 @@ const router = createBrowserRouter([
           { path: '/checkout', element: <CheckoutPage /> },
           { path: '/orders', element: <OrdersPage /> },
           { path: '/orders/:id', element: <OrderPage /> },
+          { path: '/orders/:id/report', element: <ReportPage /> },
+          { path: '/support', element: <SupportPage /> },
+          { path: '/support/:id', element: <TicketPage /> },
           { path: '/messages', element: <MessagesPage /> },
         ],
       },

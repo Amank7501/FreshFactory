@@ -37,15 +37,15 @@ export async function enterPassword(page: Page, email: string) {
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
-/** Adds an owner without touching other accounts, and returns the invitation link. */
-export async function inviteOwner(email: string): Promise<string> {
+/** Invites someone without touching other accounts, and returns the link. */
+export async function invite(email: string, role = 'OWNER_ADMIN'): Promise<string> {
   const token = randomUUID();
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   await client.query(
     `INSERT INTO staff_invitation (id, email, role, token_hash, expires_at)
-     VALUES ($1, $2, 'OWNER_ADMIN', $3, now() + interval '1 hour')`,
-    [randomUUID(), email, createHash('sha256').update(token).digest('hex')],
+     VALUES ($1, $2, $3::staff_role, $4, now() + interval '1 hour')`,
+    [randomUUID(), email, role, createHash('sha256').update(token).digest('hex')],
   );
   await client.end();
   return `${adminUrl}/accept-invitation#token=${token}`;

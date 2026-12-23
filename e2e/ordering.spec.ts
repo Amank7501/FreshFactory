@@ -1,50 +1,13 @@
-import { randomInt, randomUUID } from 'node:crypto';
 import { addDays, businessDate, formatDate } from '@freshfactory/contracts';
-import type { Page } from '@playwright/test';
-import { adminUrl, customerUrl } from './environment.js';
-import { inviteOwner, joinStaff } from './staff-login.js';
+import { customerUrl } from './environment.js';
+import { openShop, signUp } from './shop.js';
+import { invite, joinStaff } from './staff-login.js';
 import { expect, readEmail, test, uniqueEmail } from './support.js';
-
-/** Creates a product and an area through the API, because catalogue.spec.ts covers those screens. */
-async function openShop(page: Page) {
-  const id = randomUUID().slice(0, 8);
-  const send = async (method: 'post' | 'put', path: string, data: object) => {
-    const response = await page.request[method](`${adminUrl}/api/v1/admin${path}`, { data });
-    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
-    return response.json();
-  };
-  const name = `Order milk ${id}`;
-  const pincode = String(randomInt(800_000, 899_999));
-  const category = await send('post', '/categories', { name: `Orders ${id}` });
-  const product = await send('post', '/products', { categoryId: category.id, name, unit: 'ML' });
-  const withPack = await send('post', `/products/${product.id}/variants`, {
-    size: 500,
-    sku: `O-${id}`,
-  });
-  await send('post', `/variants/${withPack.variants[0].id}/prices`, { pricePaise: 3550 });
-  await send('put', `/products/${product.id}/status`, { status: 'PUBLISHED' });
-  const zone = await send('post', '/zones', {
-    name: `Orders ${id}`,
-    active: true,
-    pincodes: [pincode],
-  });
-  await send('post', `/zones/${zone.id}/slots`, {
-    name: 'Morning',
-    startMinute: 360,
-    endMinute: 480,
-    weekdays: [0, 1, 2, 3, 4, 5, 6],
-    capacity: 50,
-    cutoffDaysBefore: 1,
-    cutoffMinute: 1260,
-    active: true,
-  });
-  return { name, pincode };
-}
 
 test('customer orders, pays, cancels, and staff refund an order', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const ownerEmail = uniqueEmail('owner');
-  await joinStaff(page, await inviteOwner(ownerEmail), ownerEmail, 'Meera');
+  await joinStaff(page, await invite(ownerEmail), ownerEmail, 'Meera');
   const { name, pincode } = await openShop(page);
   const day = formatDate(addDays(businessDate(new Date()), 3));
 
@@ -65,15 +28,7 @@ test('customer orders, pays, cancels, and staff refund an order', async ({ page,
   await capture('cart');
   await shop.getByRole('link', { name: 'Choose delivery' }).click();
 
-  const email = uniqueEmail('asha');
-  await shop.getByLabel('Email').fill(email);
-  await shop.getByRole('button', { name: 'Email me a code' }).click();
-  await shop.getByLabel('Code').fill(/\b\d{6}\b/.exec(await readEmail(email))![0]);
-  await shop.getByRole('button', { name: 'Sign in' }).click();
-  await shop.getByLabel('Name').fill('Asha Rao');
-  await shop.getByLabel('Mobile number').fill('98765 43210');
-  await shop.getByRole('checkbox').check();
-  await shop.getByRole('button', { name: 'Continue' }).click();
+  const email = await signUp(shop);
 
   // Checkout asks for a first address.
   await shop.getByLabel('Flat, house or building').fill('4B Lake View');
@@ -117,7 +72,7 @@ test('customer orders, pays, cancels, and staff refund an order', async ({ page,
   expect(number).not.toBe(firstNumber);
 
   await page.getByRole('link', { name: 'Orders', exact: true }).click();
-  await page.getByLabel('Order number').fill(number.toLowerCase());
+  await page.getByLabel('Order number or customer').fill(number.toLowerCase());
   await page.getByRole('button', { name: 'Find' }).click();
   await expect(page.getByRole('row')).toHaveCount(2);
   await page.screenshot({ path: test.info().outputPath('admin-orders.png'), fullPage: true });

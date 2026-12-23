@@ -20,7 +20,7 @@ export default defineConfig({
   workers: 2,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  use: { trace: 'retain-on-failure' },
+  use: { trace: 'retain-on-failure', actionTimeout: 15_000 },
   projects: [
     {
       name: 'customer',
@@ -35,7 +35,7 @@ export default defineConfig({
     {
       // Uses both apps. It waits for the staff test, which deactivates every other staff account.
       name: 'shop',
-      testMatch: ['catalogue.spec.ts', 'ordering.spec.ts'],
+      testMatch: ['catalogue.spec.ts', 'ordering.spec.ts', 'fulfilment.spec.ts'],
       dependencies: ['admin'],
       use: { baseURL: adminUrl, viewport: desktop },
     },

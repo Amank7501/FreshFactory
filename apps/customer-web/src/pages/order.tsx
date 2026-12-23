@@ -1,12 +1,15 @@
 import {
+  canReport,
   formatDate,
   formatInstant,
   formatMinutes,
   formatPaise,
   formatQuantity,
+  nextStep,
   orderEventLabels,
   orderSchema,
   orderStatusLabels,
+  ticketStatusLabels,
   type Order,
 } from '@freshfactory/contracts';
 import {
@@ -25,12 +28,15 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { addToCart, clearCart } from '../cart.js';
 import { openRazorpay, startPayment, TestPaymentDialog } from '../payment.js';
-import { useCustomer } from '../session.js';
+import { RefundLines } from '../refund-lines.js';
+import { useCustomer, usePublicConfig } from '../session.js';
 import { Totals } from '../totals.js';
 import { NotFoundPage } from './not-found.js';
 
 const CHECK_EVERY_MS = 4000;
 const REFRESH_EVERY_MS = 15_000;
+/** While an order is on its way through preparation. */
+const FOLLOW_EVERY_MS = 60_000;
 /** Orders whose payment window has opened by itself, so it does not open again. */
 const opened = new Set<string>();
 
@@ -49,7 +55,8 @@ export function OrderPage() {
       const order = state.data;
       if (order?.status === 'AWAITING_PAYMENT')
         return isChecking ? CHECK_EVERY_MS : REFRESH_EVERY_MS;
-      return order?.refund && order.refund.status !== 'COMPLETED' ? REFRESH_EVERY_MS : false;
+      if (order?.refunds.some((r) => r.status !== 'COMPLETED')) return REFRESH_EVERY_MS;
+      return order && nextStep(order.status) ? FOLLOW_EVERY_MS : false;
     },
   });
   if (query.isPending) return <Loading />;
@@ -178,6 +185,7 @@ function OrderDetail({
           ))}
         </ol>
       </section>
+      <FollowUp order={order} />
       <div className="mt-8 flex flex-wrap gap-3">
         <Button
           variant="outline"
@@ -217,12 +225,7 @@ function OrderDetail({
 }
 
 function StatusNotice({ order, isWaiting }: { order: Order; isWaiting: boolean }) {
-  const { status, paymentStatus, refund } = order;
-  const refundText = refund
-    ? refund.status === 'COMPLETED'
-      ? `We returned ${formatPaise(refund.amountPaise)}. Your bank may take a few days to show it.`
-      : `Your refund of ${formatPaise(refund.amountPaise)} is on its way.`
-    : null;
+  const { status, paymentStatus, refunds, replacementFor } = order;
 
   if (isWaiting) {
     return (
@@ -248,11 +251,69 @@ function StatusNotice({ order, isWaiting }: { order: Order; isWaiting: boolean }
   return (
     <Notice>
       <strong className="block">{orderStatusLabels[status]}</strong>
-      {status === 'CONFIRMED' && `We received ${formatPaise(order.totalPaise)}.`}
-      {status === 'EXPIRED' && !refund && 'This order was not paid in time, so it was not placed.'}
-      {status === 'CANCELLED' && !refund && 'You were not charged.'}
-      {refundText}
+      {status === 'CONFIRMED' &&
+        (replacementFor
+          ? 'You have nothing to pay.'
+          : `We received ${formatPaise(order.totalPaise)}.`)}
+      {status === 'PREPARING' && 'We are getting your order ready.'}
+      {status === 'PACKED' && 'Your order is packed and waiting for delivery.'}
+      {status === 'EXPIRED' &&
+        refunds.length === 0 &&
+        'This order was not paid in time, so it was not placed.'}
+      {status === 'CANCELLED' && refunds.length === 0 && 'You were not charged.'}
+      <RefundLines refunds={refunds} />
     </Notice>
+  );
+}
+
+/** Linked replacements and tickets, and the way to report a problem while that is possible. */
+function FollowUp({ order }: { order: Order }) {
+  const { data: config } = usePublicConfig();
+  const { replacementFor, replacements, tickets } = order;
+  const hasOpenTicket = tickets.some((ticket) => ticket.status !== 'SOLVED');
+  const wasConfirmed = order.paymentStatus === 'PAID' || replacementFor !== null;
+  const isReportable =
+    config !== undefined &&
+    !hasOpenTicket &&
+    canReport({ wasConfirmed, date: order.date }, config.support.reportDays, new Date());
+  if (!isReportable && !replacementFor && replacements.length + tickets.length === 0) return null;
+  const linkClass = 'font-semibold text-primary underline';
+  return (
+    <section className="mt-8 space-y-1" aria-labelledby="help-heading">
+      <h2 id="help-heading" className="font-semibold">
+        Help with this order
+      </h2>
+      {replacementFor && (
+        <p>
+          Free replacement for{' '}
+          <Link to={`/orders/${replacementFor.id}`} className={linkClass}>
+            {replacementFor.number}
+          </Link>
+        </p>
+      )}
+      {replacements.map((replacement) => (
+        <p key={replacement.id}>
+          Free replacement:{' '}
+          <Link to={`/orders/${replacement.id}`} className={linkClass}>
+            {replacement.number}
+          </Link>
+        </p>
+      ))}
+      {tickets.map((ticket) => (
+        <p key={ticket.id}>
+          Problem reported:{' '}
+          <Link to={`/support/${ticket.id}`} className={linkClass}>
+            {ticket.number}
+          </Link>
+          , {ticketStatusLabels[ticket.status].toLowerCase()}
+        </p>
+      ))}
+      {isReportable && (
+        <Link to={`/orders/${order.id}/report`} className={`inline-block py-1 ${linkClass}`}>
+          Report a problem
+        </Link>
+      )}
+    </section>
   );
 }
 
@@ -265,6 +326,8 @@ function CancelDialog({
   onDone: (order: Order) => void;
   onClose: () => void;
 }) {
+  const refundable =
+    order.totalPaise - order.refunds.reduce((sum, refund) => sum + refund.amountPaise, 0);
   const cancel = useMutation({
     mutationFn: async () => orderSchema.parse(await apiSend('POST', `/orders/${order.id}/cancel`)),
     onSuccess: (next) => {
@@ -276,7 +339,7 @@ function CancelDialog({
     <Dialog title="Cancel this order?" onClose={onClose}>
       <p className="text-muted-foreground">
         {order.paymentStatus === 'PAID'
-          ? `We will return ${formatPaise(order.totalPaise)} to the way you paid.`
+          ? `We will return ${formatPaise(refundable)} to the way you paid.`
           : 'You have not paid for this order.'}
       </p>
       {cancel.isError && <Notice kind="error">{messageOf(cancel.error)}</Notice>}

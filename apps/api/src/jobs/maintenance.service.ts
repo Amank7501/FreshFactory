@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PaymentsService } from '../payments/payments.service.js';
+import { TicketPhotosService } from '../support/ticket-photos.service.js';
 
 /** Everything that must happen even when nobody has the app open. */
 @Injectable()
@@ -10,6 +11,7 @@ export class MaintenanceService {
   constructor(
     @Inject(PaymentsService) private readonly payments: PaymentsService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(TicketPhotosService) private readonly photos: TicketPhotosService,
   ) {}
 
   async run(): Promise<void> {
@@ -21,6 +23,7 @@ export class MaintenanceService {
     await this.each(await this.payments.overdueOrders(), (id) => this.payments.expire(id));
     await this.each(await this.payments.dueRefunds(), (id) => this.payments.processRefund(id));
     await this.each(await this.notifications.dueEmails(), (id) => this.notifications.email(id));
+    await this.each(await this.photos.expired(), (id) => this.photos.remove(id));
   }
 
   /** One failure must not stop the rest. */

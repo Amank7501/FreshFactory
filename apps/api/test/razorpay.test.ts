@@ -146,5 +146,5 @@ it('returns money with a repeat-safe key', async () => {
   expect(refunds).toHaveLength(1);
   expect(refunds[0]).toMatchObject({ method: 'POST', body: { amount: 7000 } });
   expect(refunds[0]!.headers['x-refund-idempotency']).toMatch(/^[\w-]{10,}$/);
-  expect((await browser.get(`/orders/${order.id}`)).body.refund.status).toBe('COMPLETED');
+  expect((await browser.get(`/orders/${order.id}`)).body.refunds[0].status).toBe('COMPLETED');
 });

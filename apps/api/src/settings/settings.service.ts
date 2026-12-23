@@ -3,7 +3,9 @@ import {
   deliverySettingsSchema,
   orderSettingsSchema,
   type DeliverySettings,
+  supportSettingsSchema,
   type OrderSettings,
+  type SupportSettings,
 } from '@freshfactory/contracts';
 import { AuditService, type AuditEntry } from '../audit/audit.service.js';
 import { changedFields } from '../common/changes.js';
@@ -20,6 +22,15 @@ const DEFAULT_ORDERS: OrderSettings = {
   minOrderPaise: 0,
   paymentMinutes: 15,
   maxQuantity: 20,
+};
+
+const SUPPORT = 'support_settings';
+const DEFAULT_SUPPORT: SupportSettings = {
+  reportDays: 7,
+  reopenDays: 7,
+  maxPhotos: 3,
+  maxPhotoMb: 5,
+  photoRetentionDays: 180,
 };
 
 @Injectable()
@@ -59,6 +70,23 @@ export class SettingsService {
         key: ORDERS,
         value: next,
         description: 'Delivery fee, smallest order, time to pay and largest quantity',
+      });
+    }
+    return next;
+  }
+
+  async getSupport(): Promise<SupportSettings> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: SUPPORT } });
+    return supportSettingsSchema.safeParse(row?.value).data ?? DEFAULT_SUPPORT;
+  }
+
+  async updateSupport(actor: Actor, next: SupportSettings): Promise<SupportSettings> {
+    const changes = changedFields(await this.getSupport(), next);
+    if (changes) {
+      await this.save(actor, 'support.settings_updated', 'Support settings', changes, {
+        key: SUPPORT,
+        value: next,
+        description: 'How long problems can be reported, and ticket photo limits',
       });
     }
     return next;

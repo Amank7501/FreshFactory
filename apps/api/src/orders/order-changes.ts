@@ -1,7 +1,13 @@
-import { formatDate, formatPaise, type OrderEventType } from '@freshfactory/contracts';
+import {
+  formatDate,
+  formatPaise,
+  previousStep,
+  type OrderEventType,
+  type PreparationStep,
+} from '@freshfactory/contracts';
 import { fromDateColumn } from '../common/dates.js';
 import type { Transaction } from '../audit/audit.service.js';
-import type { CustomerOrder, Payment } from '../generated/prisma/client.js';
+import type { CustomerOrder, Payment, Refund } from '../generated/prisma/client.js';
 
 // Steps shared by customers, staff, payments and background work.
 // Each runs inside a transaction that already holds the customer's lock.
@@ -21,17 +27,29 @@ export async function addEvent(
   await tx.orderEvent.create({ data: { orderId, type, at, ...info } });
 }
 
-async function notify(
+/** Tells the customer in the app and by email. */
+export async function notify(
   tx: Transaction,
-  order: CustomerOrder,
+  order: Pick<CustomerOrder, 'id' | 'customerId'>,
   now: Date,
   title: string,
   text: string,
+  ticketId?: string,
 ): Promise<void> {
   const { id: orderId, customerId } = order;
   await tx.notification.create({
-    data: { orderId, customerId, title, text, createdAt: now, nextEmailAt: now },
+    data: { orderId, customerId, ticketId, title, text, createdAt: now, nextEmailAt: now },
   });
+}
+
+/** What can still be returned from a payment. */
+export async function refundableAmount(tx: Transaction, payment: Payment | null): Promise<number> {
+  if (payment?.status !== 'PAID') return 0;
+  const { _sum } = await tx.refund.aggregate({
+    where: { paymentId: payment.id },
+    _sum: { amountPaise: true },
+  });
+  return payment.amountPaise - (_sum.amountPaise ?? 0);
 }
 
 export async function confirmOrder(tx: Transaction, order: CustomerOrder, now: Date) {
@@ -78,23 +96,85 @@ export async function cancelOrder(
 ) {
   await tx.customerOrder.update({ where: { id: order.id }, data: { status: 'CANCELLED' } });
   await addEvent(tx, order.id, 'CANCELLED', now, info);
-  const isPaid = order.payment?.status === 'PAID';
-  if (order.payment && isPaid) {
-    const { id: orderId, customerId, totalPaise } = order;
-    await tx.ledgerEntry.create({
-      data: { customerId, orderId, type: 'ORDER_REVERSAL', amountPaise: totalPaise },
+  // Part of the payment may already have been returned.
+  const amountPaise = await refundableAmount(tx, order.payment);
+  if (order.payment && amountPaise > 0) {
+    await giveBack(tx, order, order.payment, amountPaise, now, {
+      staffId: info.staffId,
+      reason: info.reason ?? 'Cancelled by the customer',
     });
-    await startRefund(tx, order.payment, now, info.reason ?? 'Cancelled by the customer');
   }
+  await tx.refundRequest.updateMany({
+    where: { orderId: order.id, status: 'PENDING' },
+    data: { status: 'DECLINED', decidedAt: now, decisionReason: 'The whole order was cancelled' },
+  });
   await notify(
     tx,
     order,
     now,
     `Order ${order.number} is cancelled`,
-    isPaid
-      ? `Your refund of ${formatPaise(order.totalPaise)} has started. We will tell you when it is complete.`
-      : 'The order was not paid. If money left your account, it will be returned to you.',
+    cancelText(order, amountPaise),
   );
+}
+
+function cancelText(
+  order: CustomerOrder & { payment: Payment | null },
+  refundPaise: number,
+): string {
+  if (refundPaise > 0) {
+    return `Your refund of ${formatPaise(refundPaise)} has started. We will tell you when it is complete.`;
+  }
+  if (order.replacementForId) return 'This free replacement will not be delivered.';
+  if (order.payment?.status === 'PAID') return 'Your payment was already returned.';
+  return 'The order was not paid. If money left your account, it will be returned to you.';
+}
+
+/** Returns part or all of a paid order's money. */
+export async function giveBack(
+  tx: Transaction,
+  order: CustomerOrder,
+  payment: Payment,
+  amountPaise: number,
+  now: Date,
+  info: { staffId?: string; reason: string },
+): Promise<Refund> {
+  const { id: orderId, customerId } = order;
+  const refund = await startRefund(tx, payment, amountPaise, now, info.reason);
+  await tx.ledgerEntry.create({
+    data: { customerId, orderId, type: 'ORDER_REVERSAL', amountPaise, refundId: refund.id },
+  });
+  await addEvent(tx, orderId, 'REFUND_STARTED', now, info);
+  return refund;
+}
+
+/** Moves a paid order one step through preparation. */
+export async function moveOrder(
+  tx: Transaction,
+  order: CustomerOrder,
+  to: PreparationStep,
+  now: Date,
+  info: { staffId: string; reason?: string },
+) {
+  await tx.customerOrder.update({ where: { id: order.id }, data: { status: to } });
+  const isUndo = to === 'CONFIRMED' || to === previousStep(order.status);
+  await addEvent(tx, order.id, isUndo ? 'STEP_UNDONE' : to, now, info);
+  if (to === 'DELIVERED') {
+    await notify(
+      tx,
+      order,
+      now,
+      `Order ${order.number} was delivered`,
+      'If something is wrong, open the order and choose "Report a problem".',
+    );
+  } else if (order.status === 'DELIVERED') {
+    await notify(
+      tx,
+      order,
+      now,
+      `Order ${order.number} is not delivered yet`,
+      'It was marked as delivered by mistake. We are sorry for the confusion.',
+    );
+  }
 }
 
 /** A payment arrived for an order that can no longer be delivered. */
@@ -108,7 +188,7 @@ export async function returnLatePayment(
     await tx.customerOrder.update({ where: { id: order.id }, data: { status: 'EXPIRED' } });
   }
   await addEvent(tx, order.id, 'LATE_PAYMENT', now);
-  await startRefund(tx, payment, now, 'Payment arrived after the order ended');
+  await startRefund(tx, payment, payment.amountPaise, now, 'Payment arrived after the order ended');
   await notify(
     tx,
     order,
@@ -121,12 +201,12 @@ export async function returnLatePayment(
 export async function completeRefund(
   tx: Transaction,
   order: CustomerOrder,
-  amountPaise: number,
+  { id: refundId, amountPaise }: Refund,
   now: Date,
 ) {
   const { id: orderId, customerId } = order;
   await tx.ledgerEntry.create({
-    data: { customerId, orderId, type: 'REFUND', amountPaise: -amountPaise },
+    data: { customerId, orderId, type: 'REFUND', amountPaise: -amountPaise, refundId },
   });
   await addEvent(tx, orderId, 'REFUND_COMPLETED', now);
   await notify(
@@ -138,14 +218,15 @@ export async function completeRefund(
   );
 }
 
-async function startRefund(tx: Transaction, payment: Payment, now: Date, reason: string) {
-  await tx.refund.create({
-    data: {
-      paymentId: payment.id,
-      amountPaise: payment.amountPaise,
-      reason,
-      createdAt: now,
-      nextTryAt: now,
-    },
+/** The database refuses this if the refunds together would exceed the payment. */
+function startRefund(
+  tx: Transaction,
+  payment: Payment,
+  amountPaise: number,
+  now: Date,
+  reason: string,
+): Promise<Refund> {
+  return tx.refund.create({
+    data: { paymentId: payment.id, amountPaise, reason, createdAt: now, nextTryAt: now },
   });
 }

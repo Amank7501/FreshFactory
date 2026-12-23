@@ -13,10 +13,13 @@ import { CatalogueService } from './catalogue/catalogue.service.js';
 import { Clock } from './common/clock.js';
 import { ConfigController } from './config/config.controller.js';
 import { ENV, type Env } from './config/env.js';
+import { AdminCustomersController } from './customers/admin-customers.controller.js';
 import { AddressesController } from './customers/addresses.controller.js';
 import { AddressesService } from './customers/addresses.service.js';
 import { CustomersService } from './customers/customers.service.js';
 import { MeController } from './customers/me.controller.js';
+import { DashboardController } from './dashboard/dashboard.controller.js';
+import { DashboardService } from './dashboard/dashboard.service.js';
 import { PrismaService } from './database/prisma.service.js';
 import { AdminDeliveryController } from './delivery/admin-delivery.controller.js';
 import { AdminDeliveryService } from './delivery/admin-delivery.service.js';
@@ -34,6 +37,8 @@ import { AdminOrdersController } from './orders/admin-orders.controller.js';
 import { AdminOrdersService } from './orders/admin-orders.service.js';
 import { OrdersController } from './orders/orders.controller.js';
 import { OrdersService } from './orders/orders.service.js';
+import { RefundRequestsService } from './orders/refund-requests.service.js';
+import { ReplacementsService } from './orders/replacements.service.js';
 import { PAYMENT_GATEWAY, type PaymentGateway } from './payments/gateway.js';
 import { PaymentsService } from './payments/payments.service.js';
 import { createRazorpayGateway } from './payments/razorpay.js';
@@ -44,6 +49,11 @@ import { InvitationsController } from './staff/invitations.controller.js';
 import { InvitationsService } from './staff/invitations.service.js';
 import { StaffController } from './staff/staff.controller.js';
 import { StaffService } from './staff/staff.service.js';
+import { AdminTicketsController } from './support/admin-tickets.controller.js';
+import { AdminTicketsService } from './support/admin-tickets.service.js';
+import { TicketPhotosService } from './support/ticket-photos.service.js';
+import { TicketsController } from './support/tickets.controller.js';
+import { TicketsService } from './support/tickets.service.js';
 
 function createGateway(env: Env): PaymentGateway | null {
   if (env.PAYMENT_PROVIDER === 'test') return createTestGateway();
@@ -73,6 +83,10 @@ export class AppModule {
         MediaController,
         OrdersController,
         AdminOrdersController,
+        AdminCustomersController,
+        DashboardController,
+        TicketsController,
+        AdminTicketsController,
         NotificationsController,
         WebhookController,
       ],
@@ -99,7 +113,13 @@ export class AppModule {
         JobsService,
         OrdersService,
         AdminOrdersService,
+        RefundRequestsService,
+        ReplacementsService,
         PaymentsService,
+        DashboardService,
+        TicketPhotosService,
+        TicketsService,
+        AdminTicketsService,
         NotificationsService,
         MaintenanceService,
       ],

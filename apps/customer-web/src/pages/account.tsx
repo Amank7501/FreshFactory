@@ -34,11 +34,12 @@ export function AccountPage() {
   return (
     <>
       <h1 className="text-2xl font-bold">Account</h1>
-      <nav aria-label="Account" className="mt-4 flex gap-6">
+      <nav aria-label="Account" className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
         {[
           ['/addresses', 'Addresses'],
           ['/orders', 'Your orders'],
           ['/messages', 'Messages'],
+          ['/support', 'Support'],
         ].map(([to = '', label]) => (
           <Link key={to} to={to} className="font-semibold text-primary underline">
             {label}

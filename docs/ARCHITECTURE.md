@@ -55,4 +55,14 @@ Set `TRUST_PROXY_HOPS` to the real number of proxies on a server. Login limits u
 - **Background work** runs every minute through pg-boss in the same database, and sooner after a change. What is due is read from our own tables, so a lost or repeated job does no harm. It expires unpaid orders, checks payments, sends refunds and sends emails.
 - The cart stays on the customer's device and holds only pack sizes and quantities.
 
+## Preparation and support
+
+- **One set of rules decides when an order can move** (`order-steps.ts` in contracts). The API enforces it, and the admin app uses it to explain what is possible.
+- **Staff send what they saw.** A status change names the status it starts from, and a ticket change carries a version, so two people cannot overwrite each other.
+- **Asking for a refund never moves money.** Approving creates the refund, and the background work sends it. A database trigger keeps all refunds within the payment.
+- **A replacement is a normal order that costs nothing.** It uses the same capacity checks and preparation queue.
+- **Ticket photos are private.** They are served only after an ownership or permission check, and are deleted some time after the ticket is solved.
+- **Searches stay out of the address bar and logs**, because they contain names, emails and phone numbers.
+- Dashboard numbers are counted from the orders, payments and refunds each time.
+
 Planned additions: the delivery app.

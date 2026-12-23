@@ -7,5 +7,8 @@ export * from './delivery.js';
 export * from './errors.js';
 export * from './health.js';
 export * from './money-and-units.js';
+export * from './operations.js';
+export * from './order-steps.js';
 export * from './orders.js';
 export * from './staff.js';
+export * from './support.js';

@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -10,12 +9,9 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
-  addDays,
-  businessDate,
   formatPaise,
   lineProblemLabels,
   slotCutoff,
-  slotProblem,
   type Order,
   type PlaceOrder,
   type Quote,
@@ -30,21 +26,17 @@ import { PrismaService } from '../database/prisma.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { PAYMENT_GATEWAY, type PaymentGateway } from '../payments/gateway.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { bookedPlaces, dayKey, lockCustomer, lockProducts, lockZone } from './capacity.js';
+import { lockCustomer, lockProducts, lockZone } from './capacity.js';
 import { addEvent, cancelOrder, replaceOrder } from './order-changes.js';
 import { orderInclude, toOrder } from './order-view.js';
+import { newNumber } from './numbers.js';
+import { findOpenSlot } from './open-slot.js';
 import { priceCart } from './price-cart.js';
 
 const PAGE_SIZE = 20;
 const ORDER_LIMIT = { max: 30, windowSeconds: 3600 };
 /** Orders for a popular slot wait for each other, so they get longer than the default 5 seconds. */
 const WAITING_TRANSACTION = { maxWait: 10_000, timeout: 15_000 };
-// No letters or digits that are easily confused when read aloud.
-const NUMBER_CHARACTERS = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-/** Random, so an order number does not reveal how many orders exist. */
-const newOrderNumber = () =>
-  `FF-${Array.from({ length: 7 }, () => NUMBER_CHARACTERS[randomInt(NUMBER_CHARACTERS.length)]).join('')}`;
 
 @Injectable()
 export class OrdersService {
@@ -130,7 +122,7 @@ export class OrdersService {
       });
       if (unpaid) await replaceOrder(tx, unpaid, now);
 
-      const slot = await this.checkSlot(tx, address.pincode, input, now, bookingWindowDays);
+      const slot = await findOpenSlot(tx, address.pincode, input, now, bookingWindowDays);
       const { quote, items } = await priceCart(tx, input.items, input.date, now, settings);
       this.checkQuote(quote, input.expectedTotalPaise);
 
@@ -138,7 +130,7 @@ export class OrdersService {
       const { recipientName, line1, line2, landmark, city, pincode, deliveryNotes } = address;
       const { id } = await tx.customerOrder.create({
         data: {
-          number: newOrderNumber(),
+          number: newNumber('FF'),
           customerId,
           checkoutKey: input.checkoutKey,
           slotId: slot.id,
@@ -200,41 +192,6 @@ export class OrdersService {
       where: { customerId_checkoutKey: { customerId, checkoutKey } },
       select: { id: true },
     });
-  }
-
-  private async checkSlot(
-    tx: Transaction,
-    pincode: string,
-    { slotId, date }: PlaceOrder,
-    now: Date,
-    windowDays: number,
-  ) {
-    const area = await tx.zonePincode.findUnique({
-      where: { pincode },
-      include: { zone: true },
-    });
-    if (!area?.zone.active) throw new ConflictException('We do not deliver to this address yet.');
-    const slot = await tx.deliverySlot.findFirst({
-      where: { id: slotId, zoneId: area.zoneId },
-      include: { exceptions: { where: { date: toDateColumn(date) } } },
-    });
-    const today = businessDate(now);
-    if (!slot || date <= today || date > addDays(today, windowDays)) {
-      throw new ConflictException('Choose one of the delivery times shown.');
-    }
-    const booked = await bookedPlaces(tx, [slotId], [date], now);
-    const problem = slotProblem({
-      slot,
-      exception: slot.exceptions[0],
-      date,
-      now,
-      booked: booked.get(dayKey(slotId, date)) ?? 0,
-    });
-    if (problem === 'FULL') {
-      throw new ConflictException('This delivery time is now full. Choose another one.');
-    }
-    if (problem) throw new ConflictException('This delivery time has closed. Choose another one.');
-    return slot;
   }
 
   private checkQuote(quote: Quote, expectedTotalPaise: number): void {

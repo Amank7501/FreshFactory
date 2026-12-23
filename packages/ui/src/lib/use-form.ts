@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
 import type { z } from 'zod';
 import { ApiError } from './api-client.js';
 
@@ -59,7 +59,14 @@ export function useForm<S extends z.ZodType>(
     }
   };
 
-  return { errors, formError, isSubmitting, formProps: { onSubmit, noValidate: true } };
+  /** A message goes away once its field is changed. Sending checks everything again. */
+  const onChange = ({ target }: ChangeEvent<HTMLFormElement>): void => {
+    const { name } = target as unknown as HTMLInputElement;
+    if (!errors[name]) return;
+    setErrors(Object.fromEntries(Object.entries(errors).filter(([field]) => field !== name)));
+  };
+
+  return { errors, formError, isSubmitting, formProps: { onSubmit, onChange, noValidate: true } };
 }
 
 export function messageOf(error: unknown): string {

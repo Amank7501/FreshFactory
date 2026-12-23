@@ -23,6 +23,7 @@ Restart the API after changing any of these settings.
    ```
 
 4. Place an order and pay with the [test details Razorpay publishes](https://razorpay.com/docs/payments/payments/test-card-details/). Then cancel it and check the refund in the dashboard.
+5. For a partial refund, place another order, open it in the admin app and choose **Ask for a refund**. An Owner/Admin approves it under **Tickets**, **Refund requests**.
 
 Outside production the API refuses live keys, because they move real money. Never put a secret in `.env.example`, code, an issue or a chat.
 

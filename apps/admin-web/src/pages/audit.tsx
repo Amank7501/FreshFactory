@@ -8,9 +8,11 @@ import {
   productStatusLabels,
   staffRoleLabels,
   staffRoleSchema,
+  ticketStatusLabels,
   type AuditEvent,
   type OrderStatus,
   type ProductStatus,
+  type TicketStatus,
 } from '@freshfactory/contracts';
 import { apiGet, Button, LoadError, Loading } from '@freshfactory/ui';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -43,6 +45,14 @@ const actionLabels: Record<string, string> = {
   'delivery.settings_updated': 'Changed',
   'order.cancelled': 'Cancelled order',
   'order.settings_updated': 'Changed',
+  'order.status_changed': 'Changed status of order',
+  'order.replaced': 'Sent a free replacement for order',
+  'refund.requested': 'Asked for a refund on order',
+  'refund.approved': 'Approved a refund on order',
+  'refund.declined': 'Declined a refund on order',
+  'ticket.updated': 'Changed ticket',
+  'ticket.solved': 'Solved ticket',
+  'support.settings_updated': 'Changed',
 };
 const fieldLabels: Record<string, string> = {
   role: 'Role',
@@ -78,6 +88,15 @@ const fieldLabels: Record<string, string> = {
   minOrderPaise: 'Smallest order',
   paymentMinutes: 'Minutes to pay',
   maxQuantity: 'Largest quantity',
+  amountPaise: 'Amount',
+  replacement: 'Replacement order',
+  ticketOwner: 'Owner',
+  ticketStatus: 'Status',
+  reportDays: 'Days to report a problem',
+  reopenDays: 'Days to reopen a ticket',
+  maxPhotos: 'Photos per ticket',
+  maxPhotoMb: 'Largest photo in MB',
+  photoRetentionDays: 'Days to keep photos',
 };
 
 function show(key: string, value: unknown): string {
@@ -87,6 +106,7 @@ function show(key: string, value: unknown): string {
   if (key.endsWith('Minute')) return formatMinutes(Number(value));
   if (key === 'weekdays') return (value as number[]).map((day) => weekdayNames[day]).join(', ');
   if (key === 'orderStatus') return orderStatusLabels[value as OrderStatus] ?? String(value);
+  if (key === 'ticketStatus') return ticketStatusLabels[value as TicketStatus] ?? String(value);
   if (key === 'status') return productStatusLabels[value as ProductStatus] ?? String(value);
   if (Array.isArray(value)) return value.join(', ') || 'none';
   const role = staffRoleSchema.safeParse(value);

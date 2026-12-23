@@ -34,7 +34,7 @@ beforeAll(async () => {
 afterAll(() => t.app.close());
 
 const protectedRoutes = () => routes.filter((r) => !publicRoutes.has(`${r.method} ${r.path}`));
-const isCustomerRoute = (path: string) => path.startsWith('/me') || path.startsWith('/orders');
+const isCustomerRoute = (path: string) => /^\/(me|orders|tickets)/.test(path);
 
 async function statuses(browser: Browser, list: typeof routes) {
   const result: Record<string, number> = {};
@@ -84,16 +84,34 @@ const viewOnly = [
   'GET /admin/delivery-settings',
   'GET /admin/orders',
   'GET /admin/orders/some-id',
+  'GET /admin/preparation',
+  'GET /admin/dashboard',
+  'GET /admin/customers',
+  'GET /admin/customers/some-id',
+  'GET /admin/tickets',
+  'GET /admin/tickets/some-id',
+  'GET /admin/tickets/some-id/photos/some-photoId',
+  'GET /admin/ticket-owners',
+  'GET /admin/refund-requests',
+];
+const support = [
+  'PATCH /admin/tickets/some-id',
+  'POST /admin/tickets/some-id/messages',
+  'POST /admin/tickets/some-id/solve',
+  'POST /admin/orders/some-id/refund-requests',
 ];
 const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
   OPERATIONS_MANAGER: [
     ...viewOnly,
+    ...support,
+    'POST /admin/orders/status',
+    'POST /admin/orders/some-id/replacement',
     'PUT /admin/products/some-id/daily-limit',
     'PUT /admin/products/some-id/daily-limits/some-date',
     'PUT /admin/slots/some-id/exceptions/some-date',
     'DELETE /admin/slots/some-id/exceptions/some-date',
   ],
-  SUPPORT: viewOnly,
+  SUPPORT: [...viewOnly, ...support],
   QC_OPERATOR: [],
   DELIVERY_PARTNER: [],
 };

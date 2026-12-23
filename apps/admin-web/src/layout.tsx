@@ -1,4 +1,4 @@
-import { hasPermission, staffRoleLabels } from '@freshfactory/contracts';
+import { hasPermission, staffRoleLabels, type Permission } from '@freshfactory/contracts';
 import { Button, cn, messageOf, Notice } from '@freshfactory/ui';
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router';
@@ -10,42 +10,34 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
     isActive && 'text-primary underline underline-offset-8',
   );
 
+const links: { to: string; label: string; permission: Permission }[] = [
+  { to: '/orders', label: 'Orders', permission: 'orders.view' },
+  { to: '/tickets', label: 'Tickets', permission: 'tickets.handle' },
+  { to: '/customers', label: 'Customers', permission: 'customer.view' },
+  { to: '/products', label: 'Products', permission: 'catalogue.view' },
+  { to: '/delivery', label: 'Delivery', permission: 'delivery.view' },
+  { to: '/staff', label: 'Staff', permission: 'staff.manage' },
+  { to: '/audit', label: 'Audit log', permission: 'audit.view' },
+];
+
 export function StaffLayout() {
   const staff = useStaff();
   const signOut = useSignOut();
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="mx-auto max-w-5xl px-5">
-      <header className="flex min-h-16 flex-wrap items-center gap-x-6 border-b border-border py-2">
+    <div className="mx-auto max-w-6xl px-5">
+      <header className="flex min-h-16 flex-wrap items-center gap-x-6 border-b border-border py-2 print:hidden">
         <Link to="/" className="font-bold text-primary">
           FreshFactory Operations
         </Link>
-        <nav aria-label="Main" className="flex gap-2">
-          {hasPermission(staff.role, 'orders.view') && (
-            <NavLink to="/orders" className={navClass}>
-              Orders
-            </NavLink>
-          )}
-          {hasPermission(staff.role, 'catalogue.view') && (
-            <NavLink to="/products" className={navClass}>
-              Products
-            </NavLink>
-          )}
-          {hasPermission(staff.role, 'delivery.view') && (
-            <NavLink to="/delivery" className={navClass}>
-              Delivery
-            </NavLink>
-          )}
-          {hasPermission(staff.role, 'staff.manage') && (
-            <NavLink to="/staff" className={navClass}>
-              Staff
-            </NavLink>
-          )}
-          {hasPermission(staff.role, 'audit.view') && (
-            <NavLink to="/audit" className={navClass}>
-              Audit log
-            </NavLink>
-          )}
+        <nav aria-label="Main" className="flex flex-wrap gap-x-1">
+          {links
+            .filter(({ permission }) => hasPermission(staff.role, permission))
+            .map(({ to, label }) => (
+              <NavLink key={to} to={to} className={navClass}>
+                {label}
+              </NavLink>
+            ))}
         </nav>
         <div className="flex items-center gap-4 sm:ml-auto">
           <span className="text-sm text-muted-foreground">

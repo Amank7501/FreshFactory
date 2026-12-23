@@ -26,9 +26,10 @@ export class NotificationsService {
       take: LIST_SIZE,
     });
     return {
-      items: rows.map(({ id, orderId, title, text, createdAt, readAt }) => ({
+      items: rows.map(({ id, orderId, ticketId, title, text, createdAt, readAt }) => ({
         id,
         orderId,
+        ticketId,
         title,
         text,
         createdAt: createdAt.toISOString(),
@@ -73,7 +74,8 @@ export class NotificationsService {
       },
     });
     if (count === 0) return;
-    const link = `${this.env.CUSTOMER_APP_URL}/orders/${row.orderId}`;
+    const page = row.ticketId ? `support/${row.ticketId}` : `orders/${row.orderId}`;
+    const link = `${this.env.CUSTOMER_APP_URL}/${page}`;
     await this.sender.send(orderEmail(row.customer.email, row.title, row.text, link));
     await this.prisma.notification.update({ where: { id }, data: { nextEmailAt: null } });
   }

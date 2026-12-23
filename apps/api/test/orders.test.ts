@@ -307,7 +307,7 @@ describe('paying', () => {
     const late = (await first.browser.get(`/orders/${first.order.id}`)).body;
     expect(late).toMatchObject({
       status: 'EXPIRED',
-      refund: { status: 'COMPLETED', amountPaise: 7000 },
+      refunds: [{ status: 'COMPLETED', amountPaise: 7000 }],
     });
     expect(await shop.ledger(first.order.id)).toEqual([
       ['PAYMENT', 7000],
@@ -335,7 +335,7 @@ describe('paying', () => {
     await shop.runJobs();
     expect((await browser.get(`/orders/${order.id}`)).body).toMatchObject({
       status: 'EXPIRED',
-      refund: { status: 'COMPLETED', amountPaise: 7000 },
+      refunds: [{ status: 'COMPLETED', amountPaise: 7000 }],
     });
   });
 
@@ -369,7 +369,7 @@ describe('cancelling', () => {
     await Promise.all([shop.runJobs(), shop.runJobs()]);
     await shop.runJobs();
     const { body } = await browser.get(`/orders/${order.id}`);
-    expect(body).toMatchObject({ status: 'CANCELLED', refund: { status: 'COMPLETED' } });
+    expect(body).toMatchObject({ status: 'CANCELLED', refunds: [{ status: 'COMPLETED' }] });
     const entries = await shop.ledger(order.id);
     expect(entries.map(([type]) => type)).toEqual(['PAYMENT', 'ORDER', 'ORDER_REVERSAL', 'REFUND']);
     expect(entries.reduce((sum, [, amount]) => sum + Number(amount), 0)).toBe(0);
@@ -387,7 +387,7 @@ describe('cancelling', () => {
     const path = `/admin/orders/${order.id}`;
     expect((await shop.owner.post(`${path}/cancel`, {})).status).toBe(422);
     const { body } = await shop.owner.post(`${path}/cancel`, { reason: 'Vehicle broke down' });
-    expect(body).toMatchObject({ status: 'CANCELLED', refund: { status: 'PENDING' } });
+    expect(body).toMatchObject({ status: 'CANCELLED', refunds: [{ status: 'PENDING' }] });
     expect(body.events.at(-1)).toMatchObject({
       staffName: 'OWNER_ADMIN',
       reason: 'Vehicle broke down',
@@ -413,7 +413,7 @@ describe('cancelling', () => {
       .mockResolvedValue({ id: 'rfnd_1', status: 'processed' });
     await browser.post(`/orders/${order.id}/cancel`);
     await shop.runJobs();
-    expect((await browser.get(`/orders/${order.id}`)).body.refund.status).toBe('FAILED');
+    expect((await browser.get(`/orders/${order.id}`)).body.refunds[0].status).toBe('FAILED');
     for (const minutes of [5, 60, 600]) {
       shop.minutesLater(minutes);
       await shop.runJobs();
@@ -423,7 +423,7 @@ describe('cancelling', () => {
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[0]);
     expect(lookup).toHaveBeenCalledTimes(1);
-    expect((await browser.get(`/orders/${order.id}`)).body.refund.status).toBe('COMPLETED');
+    expect((await browser.get(`/orders/${order.id}`)).body.refunds[0].status).toBe('COMPLETED');
   });
 
   it('returns money that arrives after an unpaid order was cancelled', async () => {
@@ -437,7 +437,7 @@ describe('cancelling', () => {
     await browser.post(`/orders/${order.id}/payment/verify`);
     await shop.runJobs();
     const { body } = await browser.get(`/orders/${order.id}`);
-    expect(body).toMatchObject({ status: 'CANCELLED', refund: { status: 'COMPLETED' } });
+    expect(body).toMatchObject({ status: 'CANCELLED', refunds: [{ status: 'COMPLETED' }] });
   });
 });
 
@@ -459,7 +459,7 @@ describe('privacy', () => {
     const stock = await shop.createStock();
     const { order, email } = await shop.placeOrder(stock);
     const { browser } = await t.signInStaff('SUPPORT');
-    const found = await browser.get(`/admin/orders?number=${order.number.slice(3).toLowerCase()}`);
+    const found = await browser.get(`/admin/orders?search=${order.number.slice(3).toLowerCase()}`);
     expect(found.body.items).toMatchObject([{ id: order.id, customerName: 'Asha Rao' }]);
     expect((await browser.get(`/admin/orders/${order.id}`)).body.customer.email).toBe(email);
   });

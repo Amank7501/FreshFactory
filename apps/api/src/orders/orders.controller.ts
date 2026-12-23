@@ -21,7 +21,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { OrdersService } from './orders.service.js';
 
-export const cursorSchema = z.object({ cursor: z.uuid().optional() });
+const cursorSchema = z.object({ cursor: z.uuid().optional() });
 
 @ApiTags('Orders')
 @CustomerOnly()

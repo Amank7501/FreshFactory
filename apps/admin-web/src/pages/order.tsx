@@ -7,9 +7,14 @@ import {
   formatPaise,
   formatQuantity,
   hasPermission,
+  isReplaceable,
+  nextStep,
   orderEventLabels,
   orderStatusLabels,
   paymentStatusLabels,
+  previousStep,
+  stepProblem,
+  ticketStatusLabels,
   type AdminOrder,
 } from '@freshfactory/contracts';
 import {
@@ -24,9 +29,11 @@ import {
   useForm,
 } from '@freshfactory/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { DialogButtons } from '../dialog-buttons.js';
+import { RefundRequestDialog, ReplacementDialog, StepDialog } from '../order-dialogs.js';
+import { Section } from '../section.js';
 import { useStaff } from '../session.js';
 
 const refundLabels = {
@@ -37,20 +44,24 @@ const refundLabels = {
 
 export function OrderPage() {
   const { id = '' } = useParams();
-  const canCancel = hasPermission(useStaff().role, 'orders.cancel');
-  const [isCancelling, setIsCancelling] = useState(false);
+  const { role } = useStaff();
+  const [open, setOpen] = useState<'cancel' | 'next' | 'undo' | 'refund' | 'replace' | null>(null);
   const query = useQuery({
     queryKey: ['orders', id],
     queryFn: ({ signal }) =>
       apiGet(`/admin/orders/${encodeURIComponent(id)}`, adminOrderSchema, signal),
     refetchInterval: ({ state }) =>
-      state.data?.refund && state.data.refund.status !== 'COMPLETED' ? 10_000 : false,
+      state.data?.refunds.some((r) => r.status !== 'COMPLETED') ? 10_000 : false,
   });
   if (query.isPending) return <Loading />;
   if (query.isError) return <LoadError error={query.error} onRetry={() => void query.refetch()} />;
 
   const order = query.data;
-  const { address, customer, refund } = order;
+  const { address, customer, status } = order;
+  const next = nextStep(status);
+  const problem = next && stepProblem(order, new Date());
+  const canPrepare = hasPermission(role, 'orders.prepare');
+  const close = () => setOpen(null);
   return (
     <>
       <Link to="/orders" className="text-sm font-semibold text-primary underline">
@@ -63,12 +74,48 @@ export function OrderPage() {
             {orderStatusLabels[order.status]}, placed {formatInstant(order.placedAt)}
           </p>
         </div>
-        {canCancel && order.canCancel && (
-          <Button variant="destructive" onClick={() => setIsCancelling(true)}>
-            Cancel order
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {canPrepare && previousStep(status) && (
+            <Button variant="ghost" onClick={() => setOpen('undo')}>
+              Undo last step
+            </Button>
+          )}
+          {hasPermission(role, 'tickets.handle') &&
+            order.refundablePaise > 0 &&
+            !order.pendingRefundRequest && (
+              <Button variant="outline" onClick={() => setOpen('refund')}>
+                Ask for a refund
+              </Button>
+            )}
+          {hasPermission(role, 'orders.replace') && isReplaceable(status) && (
+            <Button variant="outline" onClick={() => setOpen('replace')}>
+              Send a replacement
+            </Button>
+          )}
+          {hasPermission(role, 'orders.cancel') && order.canCancel && (
+            <Button variant="ghost" className="text-destructive" onClick={() => setOpen('cancel')}>
+              Cancel order
+            </Button>
+          )}
+          {canPrepare && next && !problem && (
+            <Button onClick={() => setOpen('next')}>
+              Mark as {orderStatusLabels[next].toLowerCase()}
+            </Button>
+          )}
+        </div>
       </div>
+      {canPrepare && problem && <p className="mt-2 text-sm text-muted-foreground">{problem}</p>}
+      {order.replacementFor && (
+        <p className="mt-4">
+          Free replacement for{' '}
+          <Link
+            to={`/orders/${order.replacementFor.id}`}
+            className="font-semibold text-primary underline"
+          >
+            {order.replacementFor.number}
+          </Link>
+        </p>
+      )}
       <div className="mt-8 grid gap-10 lg:grid-cols-2">
         <Section title="Items">
           <ul className="divide-y divide-border border-y border-border">
@@ -92,7 +139,7 @@ export function OrderPage() {
         </Section>
         <Section title="Payment">
           <p>
-            {paymentStatusLabels[order.paymentStatus]}
+            {order.replacementFor ? 'Nothing to pay' : paymentStatusLabels[order.paymentStatus]}
             {order.paidAt && `, ${formatInstant(order.paidAt)}`}
           </p>
           {order.paymentReference && (
@@ -100,8 +147,8 @@ export function OrderPage() {
               Reference {order.paymentReference}
             </p>
           )}
-          {refund && (
-            <div className="mt-3">
+          {order.refunds.map((refund) => (
+            <div key={refund.id} className="mt-3">
               <p>
                 {refundLabels[refund.status]}, {formatPaise(refund.amountPaise)}
               </p>
@@ -112,6 +159,18 @@ export function OrderPage() {
               )}
               {refund.lastError && <p className="text-sm text-destructive">{refund.lastError}</p>}
             </div>
+          ))}
+          {order.pendingRefundRequest && (
+            <p className="mt-3">
+              {formatPaise(order.pendingRefundRequest.amountPaise)} refund{' '}
+              {hasPermission(role, 'tickets.handle') ? (
+                <Link to="/refund-requests" className="font-semibold text-primary underline">
+                  waiting for a decision
+                </Link>
+              ) : (
+                'waiting for a decision'
+              )}
+            </p>
           )}
         </Section>
         <Section title="Delivery">
@@ -135,10 +194,41 @@ export function OrderPage() {
           )}
         </Section>
         <Section title="Customer">
-          <p>{customer.name}</p>
+          <Link to={`/customers/${customer.id}`} className="font-semibold text-primary underline">
+            {customer.name}
+          </Link>
           <p className="text-muted-foreground">{customer.email}</p>
           <p className="text-muted-foreground">{customer.phone}</p>
         </Section>
+        {(order.tickets.length > 0 || order.replacements.length > 0) && (
+          <Section title="Follow-up">
+            <ul className="space-y-1">
+              {order.tickets.map((ticket) => (
+                <li key={ticket.id}>
+                  Ticket{' '}
+                  <Link
+                    to={`/tickets/${ticket.id}`}
+                    className="font-semibold text-primary underline"
+                  >
+                    {ticket.number}
+                  </Link>
+                  , {ticketStatusLabels[ticket.status].toLowerCase()}
+                </li>
+              ))}
+              {order.replacements.map((replacement) => (
+                <li key={replacement.id}>
+                  Replacement{' '}
+                  <Link
+                    to={`/orders/${replacement.id}`}
+                    className="font-semibold text-primary underline"
+                  >
+                    {replacement.number}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
         <Section title="History">
           <ol className="divide-y divide-border">
             {order.events.map((event) => (
@@ -156,38 +246,42 @@ export function OrderPage() {
           </ol>
         </Section>
       </div>
-      {isCancelling && <CancelDialog order={order} onClose={() => setIsCancelling(false)} />}
+      {open === 'cancel' && <CancelDialog order={order} onClose={close} />}
+      {open === 'next' && next && <StepDialog order={order} to={next} onClose={close} />}
+      {open === 'undo' && (
+        <StepDialog order={order} to={previousStep(status)!} isUndo onClose={close} />
+      )}
+      {open === 'refund' && (
+        <RefundRequestDialog
+          orderId={order.id}
+          refundablePaise={order.refundablePaise}
+          onClose={close}
+        />
+      )}
+      {open === 'replace' && <ReplacementDialog order={order} onClose={close} />}
     </>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title}>
-      <h2 className="mb-2 text-lg font-semibold">{title}</h2>
-      {children}
-    </section>
   );
 }
 
 function CancelDialog({ order, onClose }: { order: AdminOrder; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const isPaid = order.paymentStatus === 'PAID';
+  const { refundablePaise } = order;
   const form = useForm(cancelOrderSchema, async (values) => {
     const next = adminOrderSchema.parse(
       await apiSend('POST', `/admin/orders/${order.id}/cancel`, values),
     );
     queryClient.setQueryData(['orders', order.id], next);
     void queryClient.invalidateQueries({ queryKey: ['orders', 'list'] });
+    void queryClient.invalidateQueries({ queryKey: ['refund-requests'] });
     onClose();
   });
   return (
     <Dialog title={`Cancel order ${order.number}?`} onClose={onClose}>
       <form {...form.formProps} className="space-y-5">
         <p className="text-muted-foreground">
-          {isPaid
-            ? `The customer gets ${formatPaise(order.totalPaise)} back and an email.`
-            : 'This order is not paid. The customer gets an email.'}{' '}
+          {refundablePaise > 0
+            ? `The customer gets ${formatPaise(refundablePaise)} back and an email.`
+            : 'There is nothing to refund. The customer gets an email.'}{' '}
           This cannot be undone.
         </p>
         {form.formError && <Notice kind="error">{form.formError}</Notice>}
@@ -199,7 +293,7 @@ function CancelDialog({ order, onClose }: { order: AdminOrder; onClose: () => vo
         />
         <DialogButtons onClose={onClose}>
           <Button type="submit" variant="destructive" disabled={form.isSubmitting}>
-            {isPaid ? 'Cancel and refund' : 'Cancel it'}
+            {refundablePaise > 0 ? 'Cancel and refund' : 'Cancel it'}
           </Button>
         </DialogButtons>
       </form>

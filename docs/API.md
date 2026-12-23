@@ -20,7 +20,14 @@ Base path: `/api/v1`. Interactive docs run at `/api/docs`, except in production.
 | `/orders/:id/payment`, `/orders/:id/payment/verify`                                         | Start a payment, then ask the server to check it           |
 | `/me/notifications`                                                                         | Customer messages                                          |
 | `POST /webhooks/razorpay`                                                                   | Signed messages from Razorpay                              |
-| `/admin/orders`, `/admin/order-settings`                                                    | Order lookup, cancelling with a refund, and order settings |
+| `/tickets`, `/tickets/:id/messages`, `/tickets/:id/photos`                                  | A customer's own tickets                                   |
+| `/admin/orders`, `/admin/order-settings`                                                    | Order search, cancelling with a refund, and order settings |
+| `POST /admin/orders/status`, `/admin/preparation`                                           | Moving orders through preparation, and what to pack        |
+| `/admin/orders/:id/refund-requests`, `/admin/refund-requests`                               | Asking for, approving and declining refunds                |
+| `POST /admin/orders/:id/replacement`                                                        | Sending items again for free                               |
+| `/admin/tickets`, `/admin/support-settings`                                                 | Ticket handling and its limits                             |
+| `/admin/customers`                                                                          | Customer search and details                                |
+| `/admin/dashboard`, `/admin/sales`                                                          | Work to do, and sales totals                               |
 | `GET /staff/me`                                                                             | Signed-in staff member                                     |
 | `/staff`, `/staff-invitations`                                                              | Staff management, Owner/Admin only                         |
 | `GET /audit-events`                                                                         | Audit log, Owner/Admin only                                |

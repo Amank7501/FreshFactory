@@ -37,6 +37,7 @@ model Customer {
   orders        CustomerOrder[]
   ledger        LedgerEntry[]
   notifications Notification[]
+  tickets       Ticket[]
 
   @@map("customer")
 }
@@ -151,6 +152,11 @@ model Staff {
   invitations StaffInvitation[]
   auditEvents AuditEvent[]
   orderEvents OrderEvent[]
+  tickets     Ticket[]          @relation("TicketOwner")
+  messages    TicketMessage[]
+
+  refundRequests  RefundRequest[] @relation("RefundRequestedBy")
+  refundDecisions RefundRequest[] @relation("RefundDecidedBy")
 
   @@map("staff")
 }
@@ -444,6 +450,9 @@ model SlotException {
 enum OrderStatus {
   AWAITING_PAYMENT
   CONFIRMED
+  PREPARING
+  PACKED
+  DELIVERED
   EXPIRED
   CANCELLED
 
@@ -497,14 +506,22 @@ model CustomerOrder {
   totalPaise       Int          @map("total_paise")
   placedAt         DateTime     @map("placed_at") @db.Timestamptz(3)
   payBy            DateTime     @map("pay_by") @db.Timestamptz(3)
+  /// Set on a free replacement, which has no payment.
+  replacementForId String?      @map("replacement_for_id")
 
-  items         OrderItem[]
-  events        OrderEvent[]
-  payment       Payment?
-  ledger        LedgerEntry[]
-  notifications Notification[]
+  replacementFor CustomerOrder?  @relation("Replacement", fields: [replacementForId], references: [id], onDelete: Restrict)
+  replacements   CustomerOrder[] @relation("Replacement")
+
+  items          OrderItem[]
+  events         OrderEvent[]
+  payment        Payment?
+  ledger         LedgerEntry[]
+  notifications  Notification[]
+  tickets        Ticket[]
+  refundRequests RefundRequest[]
 
   @@unique([customerId, checkoutKey])
+  @@index([replacementForId])
   @@index([customerId, placedAt])
   @@index([slotId, deliveryDate])
   @@index([deliveryDate])
@@ -561,16 +578,17 @@ model Payment {
   /// When to ask the provider again. Null once there is nothing left to ask.
   nextCheckAt      DateTime?     @map("next_check_at") @db.Timestamptz(3)
 
-  refund Refund?
+  refunds Refund[]
 
   @@index([nextCheckAt])
+  @@index([paidAt])
   @@map("payment")
 }
 
-/// Refunds are always for the full payment, so there is at most one.
+/// An order can have several. A trigger in the migration keeps their total within the payment.
 model Refund {
   id              String       @id @default(uuid())
-  paymentId       String       @unique @map("payment_id")
+  paymentId       String       @map("payment_id")
   payment         Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   amountPaise     Int          @map("amount_paise")
   reason          String
@@ -581,7 +599,13 @@ model Refund {
   lastError       String?      @map("last_error")
   createdAt       DateTime     @map("created_at") @db.Timestamptz(3)
   nextTryAt       DateTime?    @map("next_try_at") @db.Timestamptz(3)
+  completedAt     DateTime?    @map("completed_at") @db.Timestamptz(3)
 
+  ledger  LedgerEntry[]
+  request RefundRequest?
+
+  @@index([paymentId])
+  @@index([completedAt])
   @@index([nextTryAt])
   @@map("refund")
 }
@@ -598,6 +622,7 @@ model PaymentEvent {
 
 /// Append-only: a trigger in the migration rejects updates and deletes.
 /// Positive amounts are owed to the customer and negative amounts are used or returned.
+/// Partial unique indexes in the migration allow one payment and one charge per order.
 model LedgerEntry {
   id          BigInt        @id @default(autoincrement())
   customerId  String        @map("customer_id")
@@ -606,9 +631,13 @@ model LedgerEntry {
   order       CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
   type        LedgerType
   amountPaise Int           @map("amount_paise")
+  /// Set on both entries of a refund: giving the amount back, and sending it.
+  refundId    String?       @map("refund_id")
+  refund      Refund?       @relation(fields: [refundId], references: [id], onDelete: Restrict)
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  @@unique([orderId, type])
+  @@unique([refundId, type])
+  @@index([orderId])
   @@index([customerId])
   @@map("ledger_entry")
 }
@@ -620,6 +649,9 @@ model Notification {
   customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
   orderId     String        @map("order_id")
   order       CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// Set when the message is about a ticket.
+  ticketId    String?       @map("ticket_id")
+  ticket      Ticket?       @relation(fields: [ticketId], references: [id], onDelete: Restrict)
   title       String
   text        String
   createdAt   DateTime      @map("created_at") @db.Timestamptz(3)
@@ -631,4 +663,121 @@ model Notification {
   @@index([customerId, createdAt])
   @@index([nextEmailAt])
   @@map("notification")
+}
+
+// ---- Support ----
+
+enum TicketType {
+  MISSING_ITEM
+  DAMAGED
+  QUALITY
+  NOT_DELIVERED
+  PAYMENT
+  OTHER
+
+  @@map("ticket_type")
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  SOLVED
+
+  @@map("ticket_status")
+}
+
+/// A partial unique index in the migration allows one unsolved ticket per order.
+model Ticket {
+  id         String        @id @default(uuid())
+  number     String        @unique
+  orderId    String        @map("order_id")
+  order      CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customerId String        @map("customer_id")
+  customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  type       TicketType
+  urgent     Boolean
+  status     TicketStatus  @default(OPEN)
+  ownerId    String?       @map("owner_id")
+  owner      Staff?        @relation("TicketOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  /// Shown to the customer.
+  result     String?
+  /// Goes up with every change, so staff cannot overwrite each other.
+  version    Int           @default(1)
+  createdAt  DateTime      @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime      @map("updated_at") @db.Timestamptz(3)
+  solvedAt   DateTime?     @map("solved_at") @db.Timestamptz(3)
+
+  messages       TicketMessage[]
+  photos         TicketPhoto[]
+  refundRequests RefundRequest[]
+  notifications  Notification[]
+
+  @@index([orderId])
+  @@index([customerId, createdAt])
+  @@index([status, urgent, createdAt])
+  @@map("ticket")
+}
+
+model TicketMessage {
+  id        BigInt   @id @default(autoincrement())
+  ticketId  String   @map("ticket_id")
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  /// Null when the customer wrote it.
+  staffId   String?  @map("staff_id")
+  staff     Staff?   @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  /// Never shown to the customer.
+  isNote    Boolean  @default(false) @map("is_note")
+  text      String
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+
+  @@index([ticketId])
+  @@map("ticket_message")
+}
+
+/// Private, unlike product photos. Served only after a permission check.
+model TicketPhoto {
+  id        String   @id @default(uuid())
+  ticketId  String   @map("ticket_id")
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  fileKey   String   @unique @map("file_key")
+  width     Int
+  height    Int
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+
+  @@index([ticketId])
+  @@map("ticket_photo")
+}
+
+enum RefundRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+
+  @@map("refund_request_status")
+}
+
+/// A partial unique index in the migration allows one waiting request per order.
+model RefundRequest {
+  id             String              @id @default(uuid())
+  orderId        String              @map("order_id")
+  order          CustomerOrder       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  ticketId       String?             @map("ticket_id")
+  ticket         Ticket?             @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  amountPaise    Int                 @map("amount_paise")
+  reason         String
+  status         RefundRequestStatus @default(PENDING)
+  requestedById  String              @map("requested_by_id")
+  requestedBy    Staff               @relation("RefundRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  requestedAt    DateTime            @map("requested_at") @db.Timestamptz(3)
+  /// Null when the order was cancelled, which refunds everything.
+  decidedById    String?             @map("decided_by_id")
+  decidedBy      Staff?              @relation("RefundDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt      DateTime?           @map("decided_at") @db.Timestamptz(3)
+  decisionReason String?             @map("decision_reason")
+  refundId       String?             @unique @map("refund_id")
+  refund         Refund?             @relation(fields: [refundId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([status, requestedAt])
+  @@map("refund_request")
 }

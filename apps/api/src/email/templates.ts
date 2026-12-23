@@ -27,7 +27,7 @@ export const passwordResetEmail = (to: string, link: string): Email => ({
 export const orderEmail = (to: string, title: string, text: string, link: string): Email => ({
   to,
   subject: title,
-  text: `${text}\n\nSee your order:\n${link}`,
+  text: `${text}\n\nOpen it here:\n${link}`,
 });
 
 export const twoFactorResetEmail = (to: string): Email => ({

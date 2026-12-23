@@ -4,6 +4,7 @@ import { productImageSchema } from './catalogue.js';
 import { addressSchema } from './customer.js';
 import { productUnitSchema } from './money-and-units.js';
 import { reasonSchema } from './staff.js';
+import { ticketLinkSchema, refundSchema } from './support.js';
 
 // ---- Cart ----
 
@@ -66,12 +67,23 @@ export type Quote = z.infer<typeof quoteSchema>;
 
 // ---- Orders ----
 
-export const orderStatuses = ['AWAITING_PAYMENT', 'CONFIRMED', 'EXPIRED', 'CANCELLED'] as const;
+export const orderStatuses = [
+  'AWAITING_PAYMENT',
+  'CONFIRMED',
+  'PREPARING',
+  'PACKED',
+  'DELIVERED',
+  'EXPIRED',
+  'CANCELLED',
+] as const;
 export const orderStatusSchema = z.enum(orderStatuses);
 export type OrderStatus = z.infer<typeof orderStatusSchema>;
 export const orderStatusLabels: Record<OrderStatus, string> = {
   AWAITING_PAYMENT: 'Awaiting payment',
   CONFIRMED: 'Confirmed',
+  PREPARING: 'Preparing',
+  PACKED: 'Packed',
+  DELIVERED: 'Delivered',
   EXPIRED: 'Expired',
   CANCELLED: 'Cancelled',
 };
@@ -84,9 +96,6 @@ export const paymentStatusLabels: Record<PaymentStatus, string> = {
   FAILED: 'Payment failed',
 };
 
-export const refundStatuses = ['PENDING', 'COMPLETED', 'FAILED'] as const;
-export type RefundStatus = (typeof refundStatuses)[number];
-
 export const orderEventLabels = {
   PLACED: 'Order placed',
   CONFIRMED: 'Payment received, order confirmed',
@@ -94,10 +103,20 @@ export const orderEventLabels = {
   REPLACED: 'Replaced by a newer order',
   CANCELLED: 'Order cancelled',
   LATE_PAYMENT: 'Payment arrived too late',
+  PREPARING: 'Preparation started',
+  PACKED: 'Order packed',
+  DELIVERED: 'Order delivered',
+  STEP_UNDONE: 'Status corrected',
+  REFUND_STARTED: 'Refund started',
   REFUND_COMPLETED: 'Refund completed',
+  REPLACEMENT_PLACED: 'Free replacement arranged',
+  REPLACEMENT_SENT: 'Free replacement ordered',
 } as const;
 export const orderEventTypes = Object.keys(orderEventLabels) as OrderEventType[];
 export type OrderEventType = keyof typeof orderEventLabels;
+
+export const orderLinkSchema = z.object({ id: z.string(), number: z.string() });
+export type OrderLink = z.infer<typeof orderLinkSchema>;
 
 export const placeOrderSchema = z.object({
   /** Made once per checkout, so pressing Pay twice cannot create two orders. */
@@ -140,7 +159,11 @@ export const orderSchema = z.object({
   deliveryFeePaise: z.number(),
   totalPaise: z.number(),
   paymentStatus: z.enum(paymentStatuses),
-  refund: z.object({ amountPaise: z.number(), status: z.enum(refundStatuses) }).nullable(),
+  refunds: z.array(refundSchema),
+  /** Set when this order is a free replacement for another one. */
+  replacementFor: orderLinkSchema.nullable(),
+  replacements: z.array(orderLinkSchema),
+  tickets: z.array(ticketLinkSchema),
   events: z.array(
     z.object({
       type: z.enum(orderEventTypes as [OrderEventType, ...OrderEventType[]]),
@@ -183,6 +206,8 @@ export type TestPayment = z.infer<typeof testPaymentSchema>;
 export const notificationSchema = z.object({
   id: z.string(),
   orderId: z.string(),
+  /** Set when the message is about a support ticket. */
+  ticketId: z.string().nullable(),
   title: z.string(),
   text: z.string(),
   createdAt: z.iso.datetime(),
@@ -197,19 +222,25 @@ export const adminOrderSummarySchema = orderSchema
   .extend({ totalPaise: z.number(), customerName: z.string(), zoneName: z.string() });
 export type AdminOrderSummary = z.infer<typeof adminOrderSummarySchema>;
 
-export const adminOrderSchema = orderSchema.omit({ events: true, refund: true }).extend({
+export const adminOrderSchema = orderSchema.omit({ events: true, refunds: true }).extend({
   zoneName: z.string(),
-  customer: z.object({ name: z.string(), email: z.string(), phone: z.string().nullable() }),
+  customer: z.object({
+    id: z.string(),
+    name: z.string(),
+    email: z.string(),
+    phone: z.string().nullable(),
+  }),
   paymentReference: z.string().nullable(),
   paidAt: z.iso.datetime().nullable(),
-  refund: z
-    .object({
-      amountPaise: z.number(),
-      status: z.enum(refundStatuses),
+  refunds: z.array(
+    orderSchema.shape.refunds.element.extend({
       reference: z.string().nullable(),
       lastError: z.string().nullable(),
-    })
-    .nullable(),
+    }),
+  ),
+  /** What is left of the payment after every refund so far. */
+  refundablePaise: z.number(),
+  pendingRefundRequest: z.object({ id: z.string(), amountPaise: z.number() }).nullable(),
   events: z.array(
     orderSchema.shape.events.element.extend({
       /** Null for customers and automatic changes. */

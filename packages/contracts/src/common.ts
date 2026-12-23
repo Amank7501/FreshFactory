@@ -24,6 +24,12 @@ export const publicConfigSchema = z.object({
   /** False until a payment provider is set up. */
   ordering: z.boolean(),
   termsVersion: z.string(),
+  support: z.object({
+    /** Days after the delivery date in which a problem can be reported. */
+    reportDays: z.number(),
+    maxPhotos: z.number(),
+    maxPhotoMb: z.number(),
+  }),
 });
 export type PublicConfig = z.infer<typeof publicConfigSchema>;
 

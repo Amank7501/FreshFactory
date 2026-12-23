@@ -30,7 +30,10 @@ export function MessagesPage() {
       <ul className="mt-4 divide-y divide-border">
         {messages.data.items.map((message) => (
           <li key={message.id} className="py-4">
-            <Link to={`/orders/${message.orderId}`} className="font-semibold hover:underline">
+            <Link
+              to={message.ticketId ? `/support/${message.ticketId}` : `/orders/${message.orderId}`}
+              className="font-semibold hover:underline"
+            >
               {!message.read && <span className="text-primary">New: </span>}
               {message.title}
             </Link>

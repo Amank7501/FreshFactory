@@ -1,4 +1,5 @@
 import type { Transaction } from '../audit/audit.service.js';
+import { toDateColumn } from '../common/dates.js';
 import { Prisma } from '../generated/prisma/client.js';
 
 /** Orders that hold a place: every live order, and unpaid ones until their time runs out. */
@@ -53,4 +54,28 @@ export async function lockZone(tx: Transaction, id: string): Promise<void> {
 }
 export async function lockCustomer(tx: Transaction, id: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM customer WHERE id = ${id} FOR UPDATE`;
+}
+
+/** Checks items against each product's limit for a date. Lock the products first. */
+export async function withinDailyLimits(
+  tx: Transaction,
+  items: { productId: string; size: number; quantity: number }[],
+  date: string,
+  now: Date,
+  exceptOrderId = '',
+): Promise<boolean> {
+  const productIds = [...new Set(items.map((i) => i.productId))];
+  const products = await tx.product.findMany({
+    where: { id: { in: productIds } },
+    include: { dateLimits: { where: { date: toDateColumn(date) } } },
+  });
+  const ordered = await orderedAmounts(tx, productIds, [date], now, exceptOrderId);
+  return products.every((product) => {
+    const limit = product.dateLimits[0]?.limit ?? product.dailyLimit;
+    if (limit === null) return true;
+    const wanted = items
+      .filter((i) => i.productId === product.id)
+      .reduce((sum, i) => sum + i.size * i.quantity, 0);
+    return wanted + (ordered.get(dayKey(product.id, date)) ?? 0) <= limit;
+  });
 }

@@ -10,16 +10,22 @@ import { AcceptInvitationPage } from './pages/accept-invitation.js';
 import { AuditPage } from './pages/audit.js';
 import { DeliveryAreaPage, NewDeliveryAreaPage } from './pages/delivery-area.js';
 import { DeliveryPage } from './pages/delivery.js';
+import { CustomerPage } from './pages/customer.js';
+import { CustomersPage } from './pages/customers.js';
 import { HomePage } from './pages/home.js';
 import { LoginPage } from './pages/login.js';
 import { NotFoundPage } from './pages/not-found.js';
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/password-reset.js';
 import { OrderPage } from './pages/order.js';
 import { OrdersPage } from './pages/orders.js';
+import { PreparationPage } from './pages/preparation.js';
 import { NewProductPage, ProductPage } from './pages/product.js';
 import { ProductsPage } from './pages/products.js';
+import { RefundRequestsPage } from './pages/refund-requests.js';
 import { SetupTwoFactorPage } from './pages/setup-two-factor.js';
 import { StaffPage } from './pages/staff.js';
+import { TicketPage } from './pages/ticket.js';
+import { TicketsPage } from './pages/tickets.js';
 import { RequirePermission, RequireStaff } from './session.js';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
@@ -55,6 +61,22 @@ const router = createBrowserRouter([
             children: [
               { path: '/orders', element: <OrdersPage /> },
               { path: '/orders/:id', element: <OrderPage /> },
+              { path: '/preparation', element: <PreparationPage /> },
+            ],
+          },
+          {
+            element: <RequirePermission permission="customer.view" />,
+            children: [
+              { path: '/customers', element: <CustomersPage /> },
+              { path: '/customers/:id', element: <CustomerPage /> },
+            ],
+          },
+          {
+            element: <RequirePermission permission="tickets.handle" />,
+            children: [
+              { path: '/tickets', element: <TicketsPage /> },
+              { path: '/tickets/:id', element: <TicketPage /> },
+              { path: '/refund-requests', element: <RefundRequestsPage /> },
             ],
           },
           {

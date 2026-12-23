@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { addDays, businessDate, formatDate } from '@freshfactory/contracts';
 import { customerUrl } from './environment.js';
-import { inviteOwner, joinStaff } from './staff-login.js';
+import { invite, joinStaff } from './staff-login.js';
 import { expect, test, uniqueEmail } from './support.js';
 
 test('owner publishes a product and an area, and a customer finds them', async ({
@@ -16,7 +16,7 @@ test('owner publishes a product and an area, and a customer finds them', async (
   const closedDate = addDays(businessDate(new Date()), 3);
 
   const email = uniqueEmail('owner');
-  await joinStaff(page, await inviteOwner(email), email, 'Meera');
+  await joinStaff(page, await invite(email), email, 'Meera');
 
   await page.getByRole('link', { name: 'Products', exact: true }).click();
   await page.getByRole('button', { name: 'Add category' }).click();

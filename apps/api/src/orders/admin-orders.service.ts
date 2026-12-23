@@ -1,14 +1,26 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { AdminOrder, AdminOrderSummary } from '@freshfactory/contracts';
+import {
+  isCancellable,
+  nextStep,
+  orderStatusLabels,
+  stepProblem,
+  type AdminOrder,
+  type AdminOrderSummary,
+  type ChangeStep,
+  type ChangeStepResult,
+  type OrderFilter,
+  type Preparation,
+} from '@freshfactory/contracts';
 import { AuditService, type Transaction } from '../audit/audit.service.js';
 import { Clock } from '../common/clock.js';
-import { fromDateColumn } from '../common/dates.js';
+import { fromDateColumn, toDateColumn } from '../common/dates.js';
+import { customerMatches } from '../customers/customer-search.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import type { Actor } from '../staff/staff.service.js';
 import { lockCustomer } from './capacity.js';
-import { cancelOrder } from './order-changes.js';
-import { adminOrderInclude, toAdminOrder } from './order-view.js';
+import { cancelOrder, moveOrder } from './order-changes.js';
+import { adminOrderInclude, summaryInclude, toAdminOrder, toOrderSummary } from './order-view.js';
 
 const PAGE_SIZE = 50;
 
@@ -21,33 +33,28 @@ export class AdminOrdersService {
     @Inject(Clock) private readonly clock: Clock,
   ) {}
 
-  async list(query: {
-    number?: string;
-    cursor?: string;
-  }): Promise<{ items: AdminOrderSummary[]; nextCursor: string | null }> {
+  async list(
+    filter: OrderFilter,
+  ): Promise<{ items: AdminOrderSummary[]; nextCursor: string | null }> {
+    const { search, date, zoneId, slotId, status, cursor } = filter;
     const rows = await this.prisma.customerOrder.findMany({
-      where: query.number ? { number: { contains: query.number } } : {},
+      where: {
+        status,
+        slotId,
+        deliveryDate: date && toDateColumn(date),
+        slot: zoneId ? { zoneId } : undefined,
+        OR: search
+          ? [{ number: { contains: search.toUpperCase() } }, { customer: customerMatches(search) }]
+          : undefined,
+      },
       orderBy: [{ placedAt: 'desc' }, { id: 'desc' }],
       take: PAGE_SIZE + 1,
-      ...(query.cursor && { cursor: { id: query.cursor }, skip: 1 }),
-      include: {
-        customer: { select: { name: true } },
-        slot: { include: { zone: { select: { name: true } } } },
-      },
+      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+      include: summaryInclude,
     });
     const page = rows.slice(0, PAGE_SIZE);
     return {
-      items: page.map((row) => ({
-        id: row.id,
-        number: row.number,
-        status: row.status,
-        placedAt: row.placedAt.toISOString(),
-        date: fromDateColumn(row.deliveryDate),
-        slotName: row.slotName,
-        totalPaise: row.totalPaise,
-        customerName: row.customer.name,
-        zoneName: row.slot.zone.name,
-      })),
+      items: page.map(toOrderSummary),
       nextCursor: rows.length > PAGE_SIZE ? page.at(-1)!.id : null,
     };
   }
@@ -68,7 +75,7 @@ export class AdminOrdersService {
         where: { id },
         include: { payment: true },
       });
-      if (order.status !== 'AWAITING_PAYMENT' && order.status !== 'CONFIRMED') {
+      if (!isCancellable(order.status)) {
         throw new ConflictException('This order has already ended.');
       }
       await cancelOrder(tx, order, this.clock.now(), { staffId: actor.id, reason });
@@ -87,5 +94,110 @@ export class AdminOrdersService {
     });
     this.jobs.wake();
     return result;
+  }
+
+  /** Each order is saved on its own, so one that cannot move does not stop the others. */
+  async changeStep(actor: Actor & { id: string }, change: ChangeStep): Promise<ChangeStepResult> {
+    const result: ChangeStepResult = { changed: 0, problems: [] };
+    const found = await this.prisma.customerOrder.findMany({
+      where: { id: { in: change.orderIds } },
+      select: { id: true, number: true, customerId: true },
+      orderBy: { number: 'asc' },
+    });
+    for (const order of found) {
+      const message = await this.moveOne(actor, order, change);
+      if (message) result.problems.push({ number: order.number, message });
+      else result.changed += 1;
+    }
+    if (result.changed > 0) this.jobs.wake();
+    return result;
+  }
+
+  /** Returns why the order was left alone, or null when it moved. */
+  private moveOne(
+    actor: Actor & { id: string },
+    { id, number, customerId }: { id: string; number: string; customerId: string },
+    { from, to, reason }: ChangeStep,
+  ): Promise<string | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await lockCustomer(tx, customerId);
+      const order = await tx.customerOrder.findUniqueOrThrow({ where: { id } });
+      if (order.status !== from) {
+        return `It is now ${orderStatusLabels[order.status].toLowerCase()}.`;
+      }
+      const now = this.clock.now();
+      const isForward = to === nextStep(from);
+      const problem =
+        isForward && stepProblem({ ...order, date: fromDateColumn(order.deliveryDate) }, now);
+      if (problem) return problem;
+
+      const info = { staffId: actor.id, reason: isForward ? undefined : reason };
+      await moveOrder(tx, order, to, now, info);
+      await this.audit.record(tx, {
+        actorId: actor.id,
+        requestId: actor.requestId,
+        action: 'order.status_changed',
+        entityType: 'customer_order',
+        entityId: id,
+        entityLabel: number,
+        reason: info.reason,
+        before: { orderStatus: from },
+        after: { orderStatus: to },
+      });
+      return null;
+    });
+  }
+
+  /** What has to be packed for a date, added up per slot. Packed orders stay in the total. */
+  async preparation(date: string): Promise<Preparation> {
+    const now = this.clock.now();
+    const rows = await this.prisma.customerOrder.findMany({
+      where: {
+        deliveryDate: toDateColumn(date),
+        status: { in: ['CONFIRMED', 'PREPARING', 'PACKED', 'DELIVERED'] },
+      },
+      select: {
+        status: true,
+        slotId: true,
+        slotName: true,
+        startMinute: true,
+        endMinute: true,
+        cutoffAt: true,
+        slot: { select: { zone: { select: { name: true } } } },
+        items: true,
+      },
+      orderBy: [{ startMinute: 'asc' }, { slotId: 'asc' }],
+    });
+    const slots = new Map<string, Preparation['slots'][number]>();
+    for (const row of rows) {
+      const slot = slots.get(row.slotId) ?? {
+        slotId: row.slotId,
+        zoneName: row.slot.zone.name,
+        slotName: row.slotName,
+        startMinute: row.startMinute,
+        endMinute: row.endMinute,
+        isFinal: true,
+        orders: 0,
+        items: [],
+      };
+      slots.set(row.slotId, slot);
+      slot.orders += 1;
+      slot.isFinal &&= row.cutoffAt <= now;
+      const isLeft = row.status === 'CONFIRMED' || row.status === 'PREPARING';
+      for (const item of row.items) {
+        let line = slot.items.find((i) => i.packId === item.variantId);
+        if (!line) {
+          const { variantId, productName, size, unit } = item;
+          line = { packId: variantId, name: productName, size, unit, total: 0, left: 0 };
+          slot.items.push(line);
+        }
+        line.total += item.quantity;
+        if (isLeft) line.left += item.quantity;
+      }
+    }
+    for (const slot of slots.values()) {
+      slot.items.sort((a, b) => a.name.localeCompare(b.name) || a.size - b.size);
+    }
+    return { date, slots: [...slots.values()] };
   }
 }
