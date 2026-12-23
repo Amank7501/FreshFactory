@@ -1,0 +1,1 @@
+{ "extends": "@freshfactory/config/tsconfig.react.json", "include": ["src"] }
