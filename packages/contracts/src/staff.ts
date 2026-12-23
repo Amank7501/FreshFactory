@@ -1,0 +1,84 @@
+import { z } from 'zod';
+import { emailSchema, nameSchema } from './common.js';
+
+export const staffRoles = [
+  'OWNER_ADMIN',
+  'OPERATIONS_MANAGER',
+  'QC_OPERATOR',
+  'DELIVERY_PARTNER',
+  'SUPPORT',
+] as const;
+export const staffRoleSchema = z.enum(staffRoles);
+export type StaffRole = z.infer<typeof staffRoleSchema>;
+
+export const staffRoleLabels: Record<StaffRole, string> = {
+  OWNER_ADMIN: 'Owner/Admin',
+  OPERATIONS_MANAGER: 'Operations Manager',
+  QC_OPERATOR: 'QC Operator',
+  DELIVERY_PARTNER: 'Delivery Partner',
+  SUPPORT: 'Support',
+};
+
+export type Permission = 'staff.manage' | 'audit.view' | 'customer.view';
+
+const permissionsByRole: Record<StaffRole, readonly Permission[]> = {
+  OWNER_ADMIN: ['staff.manage', 'audit.view', 'customer.view'],
+  OPERATIONS_MANAGER: ['customer.view'],
+  QC_OPERATOR: [],
+  DELIVERY_PARTNER: [],
+  SUPPORT: ['customer.view'],
+};
+
+/** The API enforces this. The admin app only uses it to hide what a person cannot open. */
+export function hasPermission(role: StaffRole, permission: Permission): boolean {
+  return permissionsByRole[role].includes(permission);
+}
+
+export const staffPasswordSchema = z
+  .string()
+  .min(12, 'Use at least 12 characters.')
+  .max(128, 'Use 128 characters or fewer.');
+
+export const staffSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  role: staffRoleSchema,
+  active: z.boolean(),
+  twoFactorEnabled: z.boolean(),
+});
+export type Staff = z.infer<typeof staffSchema>;
+
+export const reasonSchema = z.string().trim().min(3, 'Give a short reason.').max(300);
+
+export const updateStaffSchema = z
+  .object({
+    role: staffRoleSchema.optional(),
+    active: z.boolean().optional(),
+    reason: reasonSchema,
+  })
+  .refine((v) => v.role !== undefined || v.active !== undefined, 'Nothing to change.');
+export type UpdateStaff = z.infer<typeof updateStaffSchema>;
+
+export const resetTwoFactorSchema = z.object({ reason: reasonSchema });
+
+export const createInvitationSchema = z.object({ email: emailSchema, role: staffRoleSchema });
+export type CreateInvitation = z.infer<typeof createInvitationSchema>;
+
+export const invitationSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  role: staffRoleSchema,
+  expiresAt: z.iso.datetime(),
+});
+export type Invitation = z.infer<typeof invitationSchema>;
+
+export const invitationTokenSchema = z.object({ token: z.string().min(1).max(200) });
+export const invitationPreviewSchema = z.object({ email: z.string(), role: staffRoleSchema });
+
+export const acceptInvitationSchema = z.object({
+  token: z.string().min(1).max(200),
+  name: nameSchema,
+  password: staffPasswordSchema,
+});
+export type AcceptInvitation = z.infer<typeof acceptInvitationSchema>;

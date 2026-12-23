@@ -27,4 +27,8 @@ These are the rules the software must enforce.
 ## Access
 
 - Staff roles: Owner/Admin, Operations Manager, QC Operator, Delivery Partner, Support.
+- Staff join only by invitation and must use two-step verification.
+- Deactivating someone, changing their role or resetting their 2FA signs them out at once.
+- There is always at least one active Owner/Admin.
+- Staff changes are recorded with a reason and cannot be erased.
 - Customers see only their own data, and delivery partners only their assigned stops.

@@ -4,7 +4,9 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const port = Number(process.env.WEB_PORT ?? 5180);
-const proxy = { '/api': process.env.API_URL ?? 'http://localhost:4010' };
+const proxy = {
+  '/api': { target: process.env.API_URL ?? 'http://localhost:4010', changeOrigin: true },
+};
 
 export default defineConfig({
   plugins: [

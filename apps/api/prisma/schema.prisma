@@ -17,3 +17,257 @@ model AppSetting {
 
   @@map("app_setting")
 }
+
+// ---- Customers. The session, account and verification tables belong to the customer login. ----
+
+model Customer {
+  id            String   @id
+  email         String   @unique
+  emailVerified Boolean  @default(false) @map("email_verified")
+  name          String
+  image         String?
+  phone         String?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions  CustomerSession[]
+  accounts  CustomerAccount[]
+  consents  CustomerConsent[]
+  addresses Address[]
+
+  @@map("customer")
+}
+
+model CustomerSession {
+  id        String   @id
+  token     String   @unique
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("customer_id")
+  customer  Customer @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("customer_session")
+}
+
+model CustomerAccount {
+  id                    String    @id
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("customer_id")
+  customer              Customer  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("customer_account")
+}
+
+model CustomerVerification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@map("customer_verification")
+}
+
+model CustomerConsent {
+  id           String   @id @default(uuid())
+  customerId   String   @map("customer_id")
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  termsVersion String   @map("terms_version")
+  acceptedAt   DateTime @default(now()) @map("accepted_at") @db.Timestamptz(3)
+
+  @@unique([customerId, termsVersion])
+  @@map("customer_consent")
+}
+
+/// A partial unique index in the migration allows one default address per customer.
+model Address {
+  id            String   @id @default(uuid())
+  customerId    String   @map("customer_id")
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  recipientName String   @map("recipient_name")
+  phone         String
+  line1         String
+  line2         String?
+  landmark      String?
+  city          String
+  pincode       String
+  deliveryNotes String?  @map("delivery_notes")
+  isDefault     Boolean  @default(false) @map("is_default")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([customerId])
+  @@map("address")
+}
+
+// ---- Staff. A separate login, so a customer sign-in method can never bypass staff 2FA. ----
+
+enum StaffRole {
+  OWNER_ADMIN
+  OPERATIONS_MANAGER
+  QC_OPERATOR
+  DELIVERY_PARTNER
+  SUPPORT
+
+  @@map("staff_role")
+}
+
+model Staff {
+  id               String    @id
+  email            String    @unique
+  emailVerified    Boolean   @default(false) @map("email_verified")
+  name             String
+  image            String?
+  role             StaffRole
+  active           Boolean   @default(true)
+  twoFactorEnabled Boolean   @default(false) @map("two_factor_enabled")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions    StaffSession[]
+  accounts    StaffAccount[]
+  twoFactors  StaffTwoFactor[]
+  invitations StaffInvitation[]
+  auditEvents AuditEvent[]
+
+  @@map("staff")
+}
+
+model StaffSession {
+  id        String   @id
+  token     String   @unique
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("staff_id")
+  staff     Staff    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("staff_session")
+}
+
+model StaffAccount {
+  id                    String    @id
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("staff_id")
+  staff                 Staff     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("staff_account")
+}
+
+model StaffVerification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@map("staff_verification")
+}
+
+model StaffTwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String    @map("backup_codes")
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0) @map("failed_verification_count")
+  lockedUntil             DateTime? @map("locked_until") @db.Timestamptz(3)
+  userId                  String    @map("staff_id")
+  staff                   Staff     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("staff_two_factor")
+}
+
+/// Only a hash of the invitation token is stored.
+model StaffInvitation {
+  id          String    @id @default(uuid())
+  email       String
+  role        StaffRole
+  tokenHash   String    @unique @map("token_hash")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime? @map("accepted_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  invitedById String?   @map("invited_by_id")
+  invitedBy   Staff?    @relation(fields: [invitedById], references: [id])
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([email])
+  @@map("staff_invitation")
+}
+
+// ---- Shared ----
+
+/// Append-only: a trigger in the migration rejects updates and deletes.
+model AuditEvent {
+  id          BigInt   @id @default(autoincrement())
+  occurredAt  DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  /// Null when a server command made the change.
+  actorId     String?  @map("actor_staff_id")
+  actor       Staff?   @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  entityLabel String?  @map("entity_label")
+  reason      String?
+  before      Json?
+  after       Json?
+  requestId   String?  @map("request_id")
+
+  @@index([entityType, entityId])
+  @@map("audit_event")
+}
+
+/// Login requests counted per network address.
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt @map("last_request")
+
+  @@map("rate_limit")
+}
+
+/// Sensitive actions counted per email address. The key is a hash.
+model ActionLimit {
+  key             String   @id
+  count           Int
+  windowStartedAt DateTime @map("window_started_at") @db.Timestamptz(3)
+
+  @@index([windowStartedAt])
+  @@map("action_limit")
+}

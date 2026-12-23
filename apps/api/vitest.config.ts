@@ -9,7 +9,8 @@ export default defineConfig({
           name: 'integration',
           include: ['test/**/*.test.ts'],
           globalSetup: 'test/global-setup.ts',
-          fileParallelism: false,
+          // Each worker has its own database copy, made in global-setup.ts.
+          maxWorkers: 4,
           testTimeout: 15_000,
         },
       },

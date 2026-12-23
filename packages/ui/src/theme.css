@@ -9,6 +9,7 @@
   --card: oklch(1 0 0);
   --muted-foreground: oklch(0.47 0.025 160);
   --border: oklch(0.89 0.012 155);
+  --input: oklch(0.66 0.02 155);
   --primary: oklch(0.43 0.1 155);
   --primary-foreground: oklch(0.99 0.005 155);
   --destructive: oklch(0.5 0.18 27);
@@ -23,6 +24,7 @@
   --color-card: var(--card);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-input: var(--input);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-destructive: var(--destructive);

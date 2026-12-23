@@ -4,3 +4,7 @@ packages:
 onlyBuiltDependencies:
   - '@prisma/engines'
   - prisma
+# Patched versions of packages used by the Prisma command line. Remove once Prisma includes them.
+overrides:
+  effect@<=3.22.0: ^3.22.1
+  mysql2@<=3.24.6: ^3.25.0

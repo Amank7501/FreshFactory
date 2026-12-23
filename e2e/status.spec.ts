@@ -1,14 +1,13 @@
 import { expect, test } from '@playwright/test';
 
 test('shows a working API and database', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('FreshFactory');
+  await page.goto('/status');
   await expect(page.getByText('Working', { exact: true })).toHaveCount(2);
 });
 
 test('shows a problem and recovers after checking again', async ({ page }) => {
   await page.route('**/api/v1/**', (route) => route.fulfill({ status: 502, body: 'Bad gateway' }));
-  await page.goto('/');
+  await page.goto('/status');
   await expect(page.getByText('Not reachable')).toHaveCount(2);
 
   await page.unroute('**/api/v1/**');
@@ -19,7 +18,7 @@ test('shows a problem and recovers after checking again', async ({ page }) => {
 test('shows a helpful page for an unknown address', async ({ page }) => {
   await page.goto('/nothing-here');
   await page.getByRole('link', { name: 'Go to home' }).click();
-  await expect(page.getByRole('heading', { name: 'System status' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Page not found');
 });
 
 test('customer app is installable and never caches the API', async ({ page, request }) => {

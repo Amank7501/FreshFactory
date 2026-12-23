@@ -1,5 +1,10 @@
 {
   "extends": "@freshfactory/config/tsconfig.base.json",
-  "compilerOptions": { "module": "NodeNext", "noEmit": true, "types": ["node"] },
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "NodeNext",
+    "noEmit": true,
+    "types": ["node"]
+  },
   "include": ["e2e", "playwright.config.ts"]
 }

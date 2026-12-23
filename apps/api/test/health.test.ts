@@ -2,21 +2,12 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { errorResponseSchema } from '@freshfactory/contracts';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parseEnv } from '../src/config/env.js';
-import { createApp } from '../src/create-app.js';
-import { TEST_DATABASE_URL } from './test-database.js';
-
-async function start(databaseUrl: string): Promise<NestExpressApplication> {
-  const app = await createApp(
-    parseEnv({ NODE_ENV: 'test', LOG_LEVEL: 'silent', DATABASE_URL: databaseUrl }),
-  );
-  return app.init();
-}
+import { startTestApp } from './support.js';
 
 describe('with a working database', () => {
   let app: NestExpressApplication;
   beforeAll(async () => {
-    app = await start(TEST_DATABASE_URL);
+    ({ app } = await startTestApp());
   });
   afterAll(() => app.close());
 
@@ -43,7 +34,7 @@ describe('with a working database', () => {
 describe('with the database down', () => {
   let app: NestExpressApplication;
   beforeAll(async () => {
-    app = await start('postgresql://nobody:secret@127.0.0.1:1/none');
+    ({ app } = await startTestApp({ DATABASE_URL: 'postgresql://nobody:secret@127.0.0.1:1/none' }));
   });
   afterAll(() => app.close());
 

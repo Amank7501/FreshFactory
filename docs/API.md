@@ -2,10 +2,17 @@
 
 Base path: `/api/v1`. Interactive docs run at `/api/docs`, except in production.
 
-| Endpoint            | Purpose                                               |
-| ------------------- | ----------------------------------------------------- |
-| `GET /health/live`  | The API process is running                            |
-| `GET /health/ready` | The database is reachable; returns 503 when it is not |
+| Endpoint                              | Purpose                                               |
+| ------------------------------------- | ----------------------------------------------------- |
+| `GET /health/live`                    | The API process is running                            |
+| `GET /health/ready`                   | The database is reachable; returns 503 when it is not |
+| `GET /config`                         | Public settings for the web apps                      |
+| `GET, PATCH /me`, `POST /me/consents` | Customer profile and accepted terms                   |
+| `/me/addresses`                       | Customer addresses                                    |
+| `GET /staff/me`                       | Signed-in staff member                                |
+| `/staff`, `/staff-invitations`        | Staff management, Owner/Admin only                    |
+| `GET /audit-events`                   | Audit log, Owner/Admin only                           |
+| `/auth/customer/*`, `/auth/staff/*`   | Login, handled by Better Auth                         |
 
 ## Responses
 

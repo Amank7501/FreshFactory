@@ -1,16 +1,44 @@
+import { SystemStatus } from '@freshfactory/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import './index.css';
-import { HomePage } from './home-page.js';
-import { NotFoundPage } from './not-found-page.js';
+import { Layout } from './layout.js';
+import { AccountPage } from './pages/account.js';
+import { AddressesPage } from './pages/addresses.js';
+import { HomePage } from './pages/home.js';
+import { LegalPage } from './pages/legal.js';
+import { LoginPage } from './pages/login.js';
+import { NotFoundPage } from './pages/not-found.js';
+import { WelcomePage } from './pages/welcome.js';
+import { RequireCustomer } from './session.js';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 const router = createBrowserRouter([
-  { path: '/', element: <HomePage /> },
-  { path: '*', element: <NotFoundPage /> },
+  {
+    element: <Layout />,
+    children: [
+      { path: '/', element: <HomePage /> },
+      { path: '/login', element: <LoginPage /> },
+      { path: '/terms', element: <LegalPage title="Terms" /> },
+      { path: '/privacy', element: <LegalPage title="Privacy notice" /> },
+      { path: '/status', element: <SystemStatus /> },
+      {
+        element: <RequireCustomer allowIncomplete />,
+        children: [{ path: '/welcome', element: <WelcomePage /> }],
+      },
+      {
+        element: <RequireCustomer />,
+        children: [
+          { path: '/account', element: <AccountPage /> },
+          { path: '/addresses', element: <AddressesPage /> },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
 ]);
 
 createRoot(document.getElementById('root')!).render(

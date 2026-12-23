@@ -1,4 +1,10 @@
 export { Button } from './components/button.js';
+export { Dialog } from './components/dialog.js';
+export { CheckboxField, SelectField, TextAreaField, TextField } from './components/field.js';
+export { Notice } from './components/notice.js';
+export { LoadError, Loading } from './components/page-state.js';
 export { SystemStatus } from './components/system-status.js';
-export { ApiError, apiGet } from './lib/api-client.js';
+export { ApiError, apiGet, apiSend, getSignedIn } from './lib/api-client.js';
 export { cn } from './lib/cn.js';
+export { safePath } from './lib/safe-path.js';
+export { messageOf, useForm } from './lib/use-form.js';

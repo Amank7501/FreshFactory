@@ -7,10 +7,12 @@ import {
   type Liveness,
   type Readiness,
 } from '@freshfactory/contracts';
+import { Public } from '../auth/access.js';
 import { toOpenApi } from '../common/to-open-api.js';
 import { PrismaService } from '../database/prisma.service.js';
 
 @ApiTags('Health')
+@Public()
 @Controller('health')
 export class HealthController {
   private readonly logger = new Logger(HealthController.name);

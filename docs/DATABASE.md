@@ -11,8 +11,15 @@ PostgreSQL 17, managed with Prisma 7 migrations in `apps/api/prisma/migrations`.
 
 ## Tables
 
-| Table         | Purpose                                                                 |
-| ------------- | ----------------------------------------------------------------------- |
-| `app_setting` | Business defaults that can change without a release: timezone, currency |
+| Table                        | Purpose                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| `app_setting`                | Business defaults that can change without a release: timezone, currency    |
+| `customer` and `customer_*`  | Customer accounts, sessions, login records and accepted terms              |
+| `address`                    | Delivery addresses; a partial unique index allows one default per customer |
+| `staff` and `staff_*`        | Staff accounts, sessions, two-step verification and invitations            |
+| `audit_event`                | Who changed what and why; a trigger rejects updates and deletes            |
+| `rate_limit`, `action_limit` | Login limits per network address and per email                             |
+
+Phone numbers are stored as `+91XXXXXXXXXX`. They are not unique, because they are not verified and a family may share one.
 
 The seed adds missing settings and never overwrites existing values.
