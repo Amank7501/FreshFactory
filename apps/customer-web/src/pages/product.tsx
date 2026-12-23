@@ -19,11 +19,13 @@ import { setQuantity, useCart } from '../cart.js';
 import { PincodeCheck } from '../pincode-check.js';
 import { ProductPhoto } from '../product-photo.js';
 import { Quantity } from '../quantity.js';
+import { usePublicConfig } from '../session.js';
 import { NotFoundPage } from './not-found.js';
 
 export function ProductPage() {
   const { slug = '' } = useParams();
   const cart = useCart();
+  const canSubscribe = usePublicConfig().data?.subscriptions != null;
   const query = useQuery({
     queryKey: ['products', slug],
     queryFn: ({ signal }) =>
@@ -74,6 +76,16 @@ export function ProductPage() {
         <Link to="/cart" className={`${buttonVariants()} mt-5 w-full`}>
           Go to cart
         </Link>
+      )}
+      {canSubscribe && product.packs.length > 0 && (
+        <p className="mt-5">
+          <Link to="subscribe" className="font-semibold text-primary underline">
+            Get this delivered regularly
+          </Link>
+          <span className="block text-sm text-muted-foreground">
+            Choose the days. Skip, pause or stop at any time.
+          </span>
+        </p>
       )}
       {product.unavailableDates.length > 0 && (
         <div className="mt-5">

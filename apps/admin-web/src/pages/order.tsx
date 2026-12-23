@@ -142,6 +142,17 @@ export function OrderPage() {
             {order.replacementFor ? 'Nothing to pay' : paymentStatusLabels[order.paymentStatus]}
             {order.paidAt && `, ${formatInstant(order.paidAt)}`}
           </p>
+          {order.subscriptionId && (
+            <p>
+              From the customer's balance, for{' '}
+              <Link
+                to={`/plans/${order.subscriptionId}`}
+                className="font-semibold text-primary underline"
+              >
+                their plan
+              </Link>
+            </p>
+          )}
           {order.paymentReference && (
             <p className="text-sm break-all text-muted-foreground">
               Reference {order.paymentReference}
@@ -150,7 +161,8 @@ export function OrderPage() {
           {order.refunds.map((refund) => (
             <div key={refund.id} className="mt-3">
               <p>
-                {refundLabels[refund.status]}, {formatPaise(refund.amountPaise)}
+                {refund.toBalance ? 'Returned to the balance' : refundLabels[refund.status]},{' '}
+                {formatPaise(refund.amountPaise)}
               </p>
               {refund.reference && (
                 <p className="text-sm break-all text-muted-foreground">
@@ -280,7 +292,7 @@ function CancelDialog({ order, onClose }: { order: AdminOrder; onClose: () => vo
       <form {...form.formProps} className="space-y-5">
         <p className="text-muted-foreground">
           {refundablePaise > 0
-            ? `The customer gets ${formatPaise(refundablePaise)} back and an email.`
+            ? `The customer gets ${formatPaise(refundablePaise)} back${order.subscriptionId ? ' in their balance' : ''} and an email.`
             : 'There is nothing to refund. The customer gets an email.'}{' '}
           This cannot be undone.
         </p>

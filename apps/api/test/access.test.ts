@@ -34,7 +34,7 @@ beforeAll(async () => {
 afterAll(() => t.app.close());
 
 const protectedRoutes = () => routes.filter((r) => !publicRoutes.has(`${r.method} ${r.path}`));
-const isCustomerRoute = (path: string) => /^\/(me|orders|tickets)/.test(path);
+const isCustomerRoute = (path: string) => /^\/(me|orders|tickets|subscriptions|balance)/.test(path);
 
 async function statuses(browser: Browser, list: typeof routes) {
   const result: Record<string, number> = {};
@@ -93,12 +93,20 @@ const viewOnly = [
   'GET /admin/tickets/some-id/photos/some-photoId',
   'GET /admin/ticket-owners',
   'GET /admin/refund-requests',
+  'GET /admin/subscriptions',
+  'GET /admin/subscriptions/some-id',
+  'GET /admin/customers/some-id/balance',
+  'GET /admin/balance-returns',
 ];
 const support = [
   'PATCH /admin/tickets/some-id',
   'POST /admin/tickets/some-id/messages',
   'POST /admin/tickets/some-id/solve',
   'POST /admin/orders/some-id/refund-requests',
+  'POST /admin/subscriptions/some-id/pause',
+  'POST /admin/subscriptions/some-id/cancel',
+  'PUT /admin/subscriptions/some-id/deliveries/some-date',
+  'POST /admin/customers/some-id/balance/returns',
 ];
 const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
   OPERATIONS_MANAGER: [
@@ -106,6 +114,9 @@ const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
     ...support,
     'POST /admin/orders/status',
     'POST /admin/orders/some-id/replacement',
+    'GET /admin/demand',
+    'POST /admin/supply-plans',
+    'PUT /admin/products/some-id/milk',
     'PUT /admin/products/some-id/daily-limit',
     'PUT /admin/products/some-id/daily-limits/some-date',
     'PUT /admin/slots/some-id/exceptions/some-date',

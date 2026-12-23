@@ -3,10 +3,16 @@ import { apiSend, Button, messageOf, Notice, TextField, useForm } from '@freshfa
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { meKey, useCustomer } from '../session.js';
+import { useBalance } from '../balance.js';
+import { meKey, useCustomer, usePublicConfig } from '../session.js';
 
 export function AccountPage() {
   const customer = useCustomer();
+  const config = usePublicConfig();
+  // Money already in a balance stays reachable when plans are switched off.
+  const hasPlans = config.data?.subscriptions != null;
+  const balance = useBalance();
+  const hasBalance = hasPlans || (balance.data?.entries.length ?? 0) > 0;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [saved, setSaved] = useState(false);
@@ -38,6 +44,12 @@ export function AccountPage() {
         {[
           ['/addresses', 'Addresses'],
           ['/orders', 'Your orders'],
+          ...(hasBalance
+            ? [
+                ['/plans', 'Plans'],
+                ['/balance', 'Balance'],
+              ]
+            : []),
           ['/messages', 'Messages'],
           ['/support', 'Support'],
         ].map(([to = '', label]) => (

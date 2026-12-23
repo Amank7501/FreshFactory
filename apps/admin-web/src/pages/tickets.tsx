@@ -50,9 +50,14 @@ export function TicketsPage() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">Tickets</h1>
-        <Link to="/refund-requests" className="font-semibold text-primary underline">
-          Refund requests
-        </Link>
+        <div className="flex flex-wrap gap-x-6">
+          <Link to="/refund-requests" className="font-semibold text-primary underline">
+            Refund requests
+          </Link>
+          <Link to="/balance-returns" className="font-semibold text-primary underline">
+            Balance returns
+          </Link>
+        </div>
       </div>
       <TabLinks label="Tickets shown" current={tab.to} tabs={tabs} />
       {tickets.isPending && <Loading />}

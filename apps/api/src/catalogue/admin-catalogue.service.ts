@@ -201,6 +201,15 @@ export class AdminCatalogueService {
     });
   }
 
+  setMilkFigure(actor: Actor, id: string, milkMlPerMeasure: number | null): Promise<AdminProduct> {
+    return this.change(id, async (tx, product) => {
+      const changes = changedFields(product, { milkMlPerMeasure });
+      if (!changes) return;
+      await tx.product.update({ where: { id }, data: { milkMlPerMeasure } });
+      await this.record(tx, actor, 'product.milk_changed', 'product', id, product.name, changes);
+    });
+  }
+
   /** Null removes the special limit, so the usual one applies again. */
   setDateLimit(
     actor: Actor,
@@ -317,6 +326,7 @@ export class AdminCatalogueService {
       unit: row.unit,
       status: row.status,
       dailyLimit: row.dailyLimit,
+      milkMlPerMeasure: row.milkMlPerMeasure,
       dateLimits: row.dateLimits.map((l) => ({ date: fromDateColumn(l.date), limit: l.limit })),
       images: row.images.map(toImage),
       variants: row.variants.map(({ id: variantId, size, sku, active, prices }) => ({

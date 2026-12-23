@@ -6,6 +6,8 @@ import {
   supportSettingsSchema,
   type OrderSettings,
   type SupportSettings,
+  subscriptionSettingsSchema,
+  type SubscriptionSettings,
 } from '@freshfactory/contracts';
 import { AuditService, type AuditEntry } from '../audit/audit.service.js';
 import { changedFields } from '../common/changes.js';
@@ -31,6 +33,17 @@ const DEFAULT_SUPPORT: SupportSettings = {
   maxPhotos: 3,
   maxPhotoMb: 5,
   photoRetentionDays: 180,
+};
+
+const SUBSCRIPTIONS = 'subscription_settings';
+const DEFAULT_SUBSCRIPTIONS: SubscriptionSettings = {
+  minTopUpPaise: 100_00,
+  maxTopUpPaise: 5000_00,
+  maxBalancePaise: 10_000_00,
+  lowBalanceDeliveries: 3,
+  maxMissed: 3,
+  maxPauseDays: 60,
+  bufferPercent: 5,
 };
 
 @Injectable()
@@ -87,6 +100,26 @@ export class SettingsService {
         key: SUPPORT,
         value: next,
         description: 'How long problems can be reported, and ticket photo limits',
+      });
+    }
+    return next;
+  }
+
+  async getSubscriptions(): Promise<SubscriptionSettings> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: SUBSCRIPTIONS } });
+    return subscriptionSettingsSchema.safeParse(row?.value).data ?? DEFAULT_SUBSCRIPTIONS;
+  }
+
+  async updateSubscriptions(
+    actor: Actor,
+    next: SubscriptionSettings,
+  ): Promise<SubscriptionSettings> {
+    const changes = changedFields(await this.getSubscriptions(), next);
+    if (changes) {
+      await this.save(actor, 'subscription.settings_updated', 'Plan settings', changes, {
+        key: SUBSCRIPTIONS,
+        value: next,
+        description: 'Balance limits, low balance rules, longest pause and milk buffer',
       });
     }
     return next;

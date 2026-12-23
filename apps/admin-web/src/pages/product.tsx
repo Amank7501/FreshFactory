@@ -14,6 +14,8 @@ import {
   formatQuantity,
   hasPermission,
   imageAltSchema,
+  measureLabels,
+  milkFigureSchema,
   productInputSchema,
   productStatusLabels,
   productUnitLabels,
@@ -181,6 +183,7 @@ function ProductEditor({ product }: { product: AdminProduct }) {
         <div className="space-y-12">
           <Packs product={product} canManage={canManage} save={save} />
           <Limits product={product} canEdit={hasPermission(role, 'catalogue.limits')} save={save} />
+          {hasPermission(role, 'supply.plan') && <Milk product={product} save={save} />}
           <Photos product={product} canManage={canManage} save={save} />
         </div>
         {canManage ? (
@@ -666,6 +669,70 @@ function LimitDialog({
         <DialogButtons onClose={onClose}>
           <Button type="submit" disabled={form.isSubmitting}>
             Save limit
+          </Button>
+        </DialogButtons>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---- Milk ----
+
+function Milk({ product, save }: { product: AdminProduct; save: Save }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const { milkMlPerMeasure, unit } = product;
+  const close = () => setIsEditing(false);
+  return (
+    <Section
+      title="Milk needed"
+      action={
+        <Button variant="outline" onClick={() => setIsEditing(true)}>
+          Change milk
+        </Button>
+      }
+    >
+      <p>
+        {milkMlPerMeasure === null
+          ? 'Not set, so demand cannot show the milk for this product'
+          : `${formatQuantity(milkMlPerMeasure, 'ML')} of milk for 1 ${measureLabels[unit]}`}
+      </p>
+      {isEditing && <MilkDialog product={product} save={save} onClose={close} />}
+    </Section>
+  );
+}
+
+function MilkDialog({
+  product,
+  save,
+  onClose,
+}: {
+  product: AdminProduct;
+  save: Save;
+  onClose: () => void;
+}) {
+  const form = useForm(
+    milkFigureSchema,
+    async (values) => {
+      await save('PUT', `/admin/products/${product.id}/milk`, values);
+      onClose();
+    },
+    (values) => ({ milkMlPerMeasure: readLimit(values.milkMlPerMeasure) }),
+  );
+  return (
+    <Dialog title="Milk needed" onClose={onClose}>
+      <form {...form.formProps} className="space-y-5">
+        {form.formError && <Notice kind="error">{form.formError}</Notice>}
+        <TextField
+          label={`Millilitres of milk for 1 ${measureLabels[product.unit]}`}
+          name="milkMlPerMeasure"
+          inputMode="numeric"
+          defaultValue={product.milkMlPerMeasure ?? ''}
+          hint="1 litre is 1000. Leave empty if unknown. Ask your processor for the figure."
+          error={form.errors.milkMlPerMeasure}
+        />
+        <DialogButtons onClose={onClose}>
+          <Button type="submit" disabled={form.isSubmitting}>
+            Save milk
           </Button>
         </DialogButtons>
       </form>

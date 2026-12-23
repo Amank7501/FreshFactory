@@ -14,10 +14,11 @@ import {
   type VerifyPayment,
 } from '@freshfactory/contracts';
 import type { Transaction } from '../audit/audit.service.js';
+import { addMoney, finishReturn } from '../balance/balance.js';
 import { Clock } from '../common/clock.js';
 import { fromDateColumn, toDateColumn } from '../common/dates.js';
 import { PrismaService } from '../database/prisma.service.js';
-import type { CustomerOrder, Payment } from '../generated/prisma/client.js';
+import type { CustomerOrder, Payment, Prisma } from '../generated/prisma/client.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import {
   bookedPlaces,
@@ -48,6 +49,9 @@ const HOUR = 60 * MINUTE;
 const GIVE_UP_AFTER = 7 * 24 * HOUR;
 const LONG_TRANSACTION = { maxWait: 10_000, timeout: 15_000 };
 
+/** What a customer pays for: an order, or money for their balance. */
+export type PaymentTarget = { orderId: string } | { topUpId: string };
+
 const later = (now: Date, ms: number) => new Date(now.getTime() + ms);
 /** Asks often at first, then less and less. */
 const backoff = (ageMs: number) => Math.min(Math.max(ageMs / 4, MINUTE), 12 * HOUR);
@@ -73,16 +77,14 @@ export class PaymentsService {
   // ---- Customer actions ----
 
   /** Prepares a payment, or returns the same one again when the customer retries. */
-  async start(customerId: string, orderId: string): Promise<PaymentStart> {
-    const { order, payment } = await this.find(customerId, orderId);
+  async start(customerId: string, target: PaymentTarget): Promise<PaymentStart> {
+    const { payment, isOpen, payBy, number } = await this.find(customerId, target);
     const now = this.clock.now();
-    if (order.status !== 'AWAITING_PAYMENT' || order.payBy <= now) {
-      throw new ConflictException('This order can no longer be paid.');
-    }
+    if (!isOpen || payBy <= now) throw new ConflictException('This can no longer be paid.');
 
     let { gatewayOrderId } = payment;
     if (!gatewayOrderId) {
-      const created = await this.createGatewayOrder(payment.amountPaise, order.number);
+      const created = await this.createGatewayOrder(payment.amountPaise, number);
       // If two requests raced, both use whichever was saved first.
       await this.prisma.payment.updateMany({
         where: { id: payment.id, gatewayOrderId: null },
@@ -97,13 +99,17 @@ export class PaymentsService {
       keyId: this.gateway.publicKey,
       gatewayOrderId,
       amountPaise: payment.amountPaise,
-      secondsLeft: Math.floor((order.payBy.getTime() - now.getTime()) / 1000),
+      secondsLeft: Math.floor((payBy.getTime() - now.getTime()) / 1000),
     };
   }
 
   /** The browser's word is never enough. It only makes the server ask the provider now. */
-  async verify(customerId: string, orderId: string, { result }: VerifyPayment): Promise<void> {
-    const { payment } = await this.find(customerId, orderId);
+  async verify(
+    customerId: string,
+    target: PaymentTarget,
+    { result }: VerifyPayment,
+  ): Promise<void> {
+    const { payment } = await this.find(customerId, target);
     if (!payment.gatewayOrderId) return;
     if (
       result &&
@@ -114,8 +120,12 @@ export class PaymentsService {
     await this.settle(payment.id);
   }
 
-  async payInTestMode(customerId: string, orderId: string, outcome: TestPayment['outcome']) {
-    const { payment } = await this.find(customerId, orderId);
+  async payInTestMode(
+    customerId: string,
+    target: PaymentTarget,
+    outcome: TestPayment['outcome'],
+  ): Promise<void> {
+    const { payment } = await this.find(customerId, target);
     if (this.gateway.provider !== 'test' || !payment.gatewayOrderId) {
       throw new NotFoundException('Not found.');
     }
@@ -123,13 +133,24 @@ export class PaymentsService {
     await this.settle(payment.id);
   }
 
-  private async find(customerId: string, orderId: string) {
+  /** The customer ID is always part of the search, so another person's payment is not found. */
+  private async find(customerId: string, target: PaymentTarget) {
+    if ('topUpId' in target) {
+      const topUp = await this.prisma.topUp.findFirst({
+        where: { id: target.topUpId, customerId },
+        include: { payment: true },
+      });
+      if (!topUp?.payment) throw new NotFoundException('Payment not found.');
+      const { payment, payBy, number } = topUp;
+      return { payment, payBy, number, isOpen: payment.status !== 'PAID' };
+    }
     const order = await this.prisma.customerOrder.findFirst({
-      where: { id: orderId, customerId },
+      where: { id: target.orderId, customerId },
       include: { payment: true },
     });
     if (!order?.payment) throw new NotFoundException('Order not found.');
-    return { order, payment: order.payment };
+    const { payment, payBy, number, status } = order;
+    return { payment, payBy, number, isOpen: status === 'AWAITING_PAYMENT' };
   }
 
   private async createGatewayOrder(amountPaise: number, receipt: string): Promise<string> {
@@ -180,20 +201,21 @@ export class PaymentsService {
 
   private async accept({ id }: Payment, received: GatewayPayment): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      const found = await tx.payment.findUniqueOrThrow({ where: { id }, include: { order: true } });
-      await lockCustomer(tx, found.order.customerId);
+      await lockCustomer(tx, await customerOf(tx, id));
       const current = await tx.payment.findUniqueOrThrow({
         where: { id },
-        include: { order: true },
+        include: { order: true, topUp: true },
       });
       if (current.status === 'PAID') return;
 
       const now = this.clock.now();
-      const { order } = current;
+      const { order, topUp } = current;
       const payment = await tx.payment.update({
         where: { id },
         data: { status: 'PAID', gatewayPaymentId: received.id, paidAt: now, nextCheckAt: null },
       });
+      if (topUp) return addMoney(tx, topUp, now);
+      if (!order) return;
       const { id: orderId, customerId } = order;
       await tx.ledgerEntry.create({
         data: { customerId, orderId, type: 'PAYMENT', amountPaise: payment.amountPaise },
@@ -398,7 +420,7 @@ export class PaymentsService {
       });
       const { order } = refund.payment;
       const now = this.clock.now();
-      await lockCustomer(tx, order.customerId);
+      await lockCustomer(tx, await customerOf(tx, refund.paymentId));
       const { count } = await tx.refund.updateMany({
         where: { id, status: { not: 'COMPLETED' } },
         data: {
@@ -409,10 +431,22 @@ export class PaymentsService {
           completedAt: now,
         },
       });
-      if (count > 0) await completeRefund(tx, order, refund, now);
+      if (count === 0) return;
+      if (order) await completeRefund(tx, order, refund, now);
+      if (refund.balanceReturnId) await finishReturn(tx, refund.balanceReturnId, now);
     });
     this.jobs.wake();
   }
+}
+
+async function customerOf(tx: Transaction, paymentId: string): Promise<string> {
+  const select = { select: { customerId: true } } satisfies Prisma.TopUpDefaultArgs;
+  const { order, topUp } = await tx.payment.findUniqueOrThrow({
+    where: { id: paymentId },
+    select: { order: select, topUp: select },
+  });
+  // The database makes sure that every payment has exactly one of them.
+  return (order ?? topUp)!.customerId;
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

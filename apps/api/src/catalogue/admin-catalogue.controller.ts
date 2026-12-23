@@ -33,6 +33,8 @@ import {
   type DailyLimit,
   type ProductInput,
   type ProductStatus,
+  milkFigureSchema,
+  type MilkFigure,
 } from '@freshfactory/contracts';
 import { StaffOnly } from '../auth/access.js';
 import { FromActor } from '../auth/actor.js';
@@ -159,6 +161,17 @@ export class AdminCatalogueController {
     @Body(new ZodValidationPipe(dailyLimitSchema)) body: DailyLimit,
   ) {
     return this.catalogue.setDailyLimit(actor, id, body.limit);
+  }
+
+  @Put('products/:id/milk')
+  @StaffOnly({ permission: 'supply.plan' })
+  @ApiBody({ schema: toOpenApi(milkFigureSchema) })
+  setMilkFigure(
+    @FromActor() actor: Actor,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(milkFigureSchema)) body: MilkFigure,
+  ) {
+    return this.catalogue.setMilkFigure(actor, id, body.milkMlPerMeasure);
   }
 
   @Put('products/:id/daily-limits/:date')

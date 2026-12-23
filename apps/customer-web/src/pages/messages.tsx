@@ -1,4 +1,4 @@
-import { formatInstant } from '@freshfactory/contracts';
+import { formatInstant, type Notification } from '@freshfactory/contracts';
 import { apiSend, LoadError, Loading } from '@freshfactory/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
@@ -30,10 +30,7 @@ export function MessagesPage() {
       <ul className="mt-4 divide-y divide-border">
         {messages.data.items.map((message) => (
           <li key={message.id} className="py-4">
-            <Link
-              to={message.ticketId ? `/support/${message.ticketId}` : `/orders/${message.orderId}`}
-              className="font-semibold hover:underline"
-            >
+            <Link to={pageOf(message)} className="font-semibold hover:underline">
               {!message.read && <span className="text-primary">New: </span>}
               {message.title}
             </Link>
@@ -44,4 +41,10 @@ export function MessagesPage() {
       </ul>
     </>
   );
+}
+
+function pageOf({ ticketId, orderId, subscriptionId }: Notification): string {
+  if (ticketId) return `/support/${ticketId}`;
+  if (orderId) return `/orders/${orderId}`;
+  return subscriptionId ? `/plans/${subscriptionId}` : '/balance';
 }

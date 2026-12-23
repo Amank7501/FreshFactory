@@ -181,7 +181,7 @@ it('shows the customer a refund on the ticket, without the reason', async () => 
 
   const seen = await browser.get(`/tickets/${id}`);
   expect(seen.body.refunds).toEqual([
-    { id: expect.any(String), amountPaise: 1500, status: 'COMPLETED' },
+    { id: expect.any(String), amountPaise: 1500, status: 'COMPLETED', toBalance: false },
   ]);
   expect(seen.text).not.toContain('Internal reason');
 });

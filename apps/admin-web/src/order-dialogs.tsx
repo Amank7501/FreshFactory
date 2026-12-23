@@ -38,8 +38,8 @@ export function useRefreshOrders() {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      [['orders'], ['tickets'], ['refund-requests'], ['dashboard']].map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }),
+      [['orders'], ['tickets'], ['refund-requests'], ['dashboard'], ['customers'], ['plans']].map(
+        (queryKey) => queryClient.invalidateQueries({ queryKey }),
       ),
     );
 }

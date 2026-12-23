@@ -12,6 +12,9 @@ import { Clock } from '../common/clock.js';
 import { toDateColumn } from '../common/dates.js';
 import { PrismaService } from '../database/prisma.service.js';
 
+/** Plan deliveries become orders within a minute or two of the cutoff. */
+const LATE_MS = 10 * 60_000;
+
 /** Every number is counted from the real records when asked, so it cannot drift from them. */
 @Injectable()
 export class DashboardService {
@@ -34,6 +37,8 @@ export class DashboardService {
       urgentTickets,
       refundRequests,
       delayedRefunds,
+      balanceReturns,
+      lateDeliveries,
     ] = await Promise.all([
       this.day(today),
       this.day(addDays(today, 1)),
@@ -48,6 +53,10 @@ export class DashboardService {
       ticket.count({ where: { ...unsolved, urgent: true } }),
       refundRequest.count({ where: { status: 'PENDING' } }),
       refund.count({ where: { status: 'FAILED' } }),
+      this.prisma.balanceReturn.count({ where: { status: 'PENDING' } }),
+      this.prisma.subscriptionDelivery.count({
+        where: { status: 'PLANNED', cutoffAt: { lt: new Date(now.getTime() - LATE_MS) } },
+      }),
     ]);
     return {
       today: todayWork,
@@ -58,34 +67,52 @@ export class DashboardService {
       urgentTickets,
       refundRequests,
       delayedRefunds,
+      balanceReturns,
+      lateDeliveries,
     };
   }
 
-  /** Payments received and refunds completed between two dates, both included. */
+  /**
+   * Orders paid and refunds completed between two dates, both included. A plan delivery counts when
+   * it is charged. Money added to a balance is not a sale.
+   */
   async sales({ from, to }: SalesRange): Promise<Sales> {
     const range = { gte: businessInstant(from, 0), lt: businessInstant(addDays(to, 1), 0) };
-    const [paid, returned] = await Promise.all([
+    const { ledgerEntry } = this.prisma;
+    const [paid, returned, charged, givenBack, balances] = await Promise.all([
       this.prisma.payment.aggregate({
-        where: { status: 'PAID', paidAt: range },
+        where: { status: 'PAID', paidAt: range, orderId: { not: null } },
         _count: true,
         _sum: { amountPaise: true },
       }),
       this.prisma.refund.aggregate({
-        where: { status: 'COMPLETED', completedAt: range },
+        where: { status: 'COMPLETED', completedAt: range, payment: { orderId: { not: null } } },
         _count: true,
         _sum: { amountPaise: true },
       }),
+      ledgerEntry.aggregate({
+        where: { type: 'DELIVERY', createdAt: range },
+        _count: true,
+        _sum: { amountPaise: true },
+      }),
+      ledgerEntry.aggregate({
+        where: { type: 'DELIVERY_RETURN', createdAt: range },
+        _count: true,
+        _sum: { amountPaise: true },
+      }),
+      ledgerEntry.aggregate({ where: { account: 'BALANCE' }, _sum: { amountPaise: true } }),
     ]);
-    const salesPaise = paid._sum.amountPaise ?? 0;
-    const refundsPaise = returned._sum.amountPaise ?? 0;
+    const salesPaise = (paid._sum.amountPaise ?? 0) - (charged._sum.amountPaise ?? 0);
+    const refundsPaise = (returned._sum.amountPaise ?? 0) + (givenBack._sum.amountPaise ?? 0);
     return {
       from,
       to,
-      payments: paid._count,
+      payments: paid._count + charged._count,
       salesPaise,
-      refunds: returned._count,
+      refunds: returned._count + givenBack._count,
       refundsPaise,
       netPaise: salesPaise - refundsPaise,
+      balancesPaise: balances._sum.amountPaise ?? 0,
     };
   }
 

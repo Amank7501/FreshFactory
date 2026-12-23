@@ -180,6 +180,9 @@ export const dashboardSchema = z.object({
   urgentTickets: z.number(),
   refundRequests: z.number(),
   delayedRefunds: z.number(),
+  balanceReturns: z.number(),
+  /** Plan deliveries past their cutoff that have not been handled. */
+  lateDeliveries: z.number(),
 });
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
@@ -201,6 +204,8 @@ export const salesSchema = z.object({
   refunds: z.number(),
   refundsPaise: z.number(),
   netPaise: z.number(),
+  /** Customers' own money, held for coming deliveries. It is not a sale. */
+  balancesPaise: z.number(),
 });
 export type Sales = z.infer<typeof salesSchema>;
 

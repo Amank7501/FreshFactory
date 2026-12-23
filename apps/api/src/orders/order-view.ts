@@ -8,23 +8,44 @@ import {
   type Refund,
 } from '@freshfactory/contracts';
 import { fromDateColumn } from '../common/dates.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { LedgerEntry, Prisma } from '../generated/prisma/client.js';
+
+/** What a refund list needs, whichever way the order was paid. */
+export const moneyBackInclude = {
+  payment: { include: { refunds: { orderBy: { createdAt: 'asc' } } } },
+  ledger: { where: { type: 'DELIVERY_RETURN' }, orderBy: { id: 'asc' } },
+} satisfies Prisma.CustomerOrderInclude;
+
+/** Leaves out the reason and provider details, which are for staff. */
+export function toRefunds(
+  row: Prisma.CustomerOrderGetPayload<{ include: typeof moneyBackInclude }>,
+): Refund[] {
+  const toBank = (row.payment?.refunds ?? []).map(({ id, amountPaise, status }) => ({
+    id,
+    amountPaise,
+    status,
+    toBalance: false,
+  }));
+  return [...toBank, ...returnedToBalance(row)];
+}
+
+const returnedToBalance = (row: { ledger: LedgerEntry[] }) =>
+  row.ledger.map(({ id, amountPaise }) => ({
+    id: String(id),
+    amountPaise,
+    status: 'COMPLETED' as const,
+    toBalance: true,
+  }));
 
 export const orderInclude = {
   items: { orderBy: [{ productName: 'asc' }, { size: 'asc' }] },
   events: { orderBy: { id: 'asc' }, include: { staff: { select: { name: true } } } },
-  payment: { include: { refunds: { orderBy: { createdAt: 'asc' } } } },
+  ...moneyBackInclude,
+  planDelivery: { select: { subscriptionId: true } },
   replacementFor: { select: { id: true, number: true } },
   replacements: { select: { id: true, number: true }, orderBy: { placedAt: 'asc' } },
   tickets: { select: { id: true, number: true, status: true }, orderBy: { createdAt: 'desc' } },
 } satisfies Prisma.CustomerOrderInclude;
-
-/** Leaves out the reason and provider details, which are for staff. */
-export const toRefund = ({ id, amountPaise, status }: Refund): Refund => ({
-  id,
-  amountPaise,
-  status,
-});
 
 export const adminOrderInclude = {
   ...orderInclude,
@@ -82,7 +103,8 @@ function common(row: OrderRow, now: Date) {
     subtotalPaise: row.subtotalPaise,
     deliveryFeePaise: row.deliveryFeePaise,
     totalPaise: row.totalPaise,
-    paymentStatus: row.payment?.status ?? 'PENDING',
+    paymentStatus: row.planDelivery ? 'PAID' : (row.payment?.status ?? 'PENDING'),
+    subscriptionId: row.planDelivery?.subscriptionId ?? null,
     replacementFor: row.replacementFor,
     replacements: row.replacements,
     tickets: row.tickets,
@@ -94,14 +116,15 @@ function common(row: OrderRow, now: Date) {
 export function toOrder(row: OrderRow, now: Date): Order {
   return {
     ...common(row, now),
-    refunds: (row.payment?.refunds ?? []).map(toRefund),
+    refunds: toRefunds(row),
     events: row.events.map((e) => ({ type: e.type as OrderEventType, at: e.at.toISOString() })),
   };
 }
 
 export function toAdminOrder(row: AdminOrderRow, now: Date): AdminOrder {
   const refunds = row.payment?.refunds ?? [];
-  const paidPaise = row.payment?.status === 'PAID' ? row.payment.amountPaise : 0;
+  const isPaid = row.planDelivery !== null || row.payment?.status === 'PAID';
+  const returnedPaise = toRefunds(row).reduce((sum, refund) => sum + refund.amountPaise, 0);
   return {
     ...common(row, now),
     // Staff may cancel after the cutoff too.
@@ -110,14 +133,18 @@ export function toAdminOrder(row: AdminOrderRow, now: Date): AdminOrder {
     customer: row.customer,
     paymentReference: row.payment?.gatewayPaymentId ?? null,
     paidAt: row.payment?.paidAt?.toISOString() ?? null,
-    refunds: refunds.map((refund) => ({
-      id: refund.id,
-      amountPaise: refund.amountPaise,
-      status: refund.status,
-      reference: refund.gatewayRefundId,
-      lastError: refund.lastError,
-    })),
-    refundablePaise: paidPaise - refunds.reduce((sum, refund) => sum + refund.amountPaise, 0),
+    refunds: [
+      ...refunds.map((refund) => ({
+        id: refund.id,
+        amountPaise: refund.amountPaise,
+        status: refund.status,
+        toBalance: false,
+        reference: refund.gatewayRefundId,
+        lastError: refund.lastError,
+      })),
+      ...returnedToBalance(row).map((r) => ({ ...r, reference: null, lastError: null })),
+    ],
+    refundablePaise: isPaid ? row.totalPaise - returnedPaise : 0,
     pendingRefundRequest: row.refundRequests[0] ?? null,
     events: row.events.map((e) => ({
       type: e.type as OrderEventType,

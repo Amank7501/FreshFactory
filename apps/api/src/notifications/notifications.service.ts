@@ -26,14 +26,15 @@ export class NotificationsService {
       take: LIST_SIZE,
     });
     return {
-      items: rows.map(({ id, orderId, ticketId, title, text, createdAt, readAt }) => ({
+      items: rows.map(({ id, orderId, ticketId, subscriptionId, ...row }) => ({
         id,
         orderId,
         ticketId,
-        title,
-        text,
-        createdAt: createdAt.toISOString(),
-        read: readAt !== null,
+        subscriptionId,
+        title: row.title,
+        text: row.text,
+        createdAt: row.createdAt.toISOString(),
+        read: row.readAt !== null,
       })),
       nextCursor: null,
     };
@@ -74,9 +75,18 @@ export class NotificationsService {
       },
     });
     if (count === 0) return;
-    const page = row.ticketId ? `support/${row.ticketId}` : `orders/${row.orderId}`;
-    const link = `${this.env.CUSTOMER_APP_URL}/${page}`;
+    const link = `${this.env.CUSTOMER_APP_URL}/${pageOf(row)}`;
     await this.sender.send(orderEmail(row.customer.email, row.title, row.text, link));
     await this.prisma.notification.update({ where: { id }, data: { nextEmailAt: null } });
   }
+}
+
+function pageOf({
+  ticketId,
+  orderId,
+  subscriptionId,
+}: Pick<Notification, 'ticketId' | 'orderId' | 'subscriptionId'>): string {
+  if (ticketId) return `support/${ticketId}`;
+  if (orderId) return `orders/${orderId}`;
+  return subscriptionId ? `plans/${subscriptionId}` : 'balance';
 }

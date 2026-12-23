@@ -21,7 +21,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { lockCustomer } from '../orders/capacity.js';
 import { newNumber } from '../orders/numbers.js';
-import { toRefund } from '../orders/order-view.js';
+import { moneyBackInclude, toRefunds } from '../orders/order-view.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { TicketPhotosService } from './ticket-photos.service.js';
 
@@ -34,12 +34,7 @@ const summaryInclude = {
   order: { select: { id: true, number: true } },
 } satisfies Prisma.TicketInclude;
 const ticketInclude = {
-  order: {
-    select: {
-      ...summaryInclude.order.select,
-      payment: { select: { refunds: { orderBy: { createdAt: 'asc' } } } },
-    },
-  },
+  order: { include: moneyBackInclude },
   // Notes are left out here, so they can never reach a customer.
   messages: { where: { isNote: false }, orderBy: { id: 'asc' } },
   photos: { orderBy: { createdAt: 'asc' } },
@@ -93,7 +88,7 @@ export class TicketsService {
         at: m.createdAt.toISOString(),
       })),
       photos: row.photos.map(({ id: photoId, width, height }) => ({ id: photoId, width, height })),
-      refunds: (row.order.payment?.refunds ?? []).map(toRefund),
+      refunds: toRefunds(row.order),
       result: row.result,
       canReply: this.canReply(row, settings),
       canAddPhoto: row.status !== 'SOLVED' && row.photos.length < settings.maxPhotos,
@@ -110,7 +105,10 @@ export class TicketsService {
       include: { payment: true },
     });
     if (!order) throw new NotFoundException('Order not found.');
-    const wasConfirmed = order.payment?.status === 'PAID' || order.replacementForId !== null;
+    const wasConfirmed =
+      order.payment?.status === 'PAID' ||
+      order.planDeliveryId !== null ||
+      order.replacementForId !== null;
     const date = fromDateColumn(order.deliveryDate);
     if (!canReport({ wasConfirmed, date }, reportDays, this.clock.now())) {
       throw new ConflictException('A problem with this order can no longer be reported here.');

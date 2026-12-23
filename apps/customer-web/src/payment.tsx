@@ -1,14 +1,13 @@
 import {
   formatPaise,
-  orderSchema,
   paymentStartSchema,
   type Customer,
-  type Order,
   type PaymentStart,
   type TestPayment,
 } from '@freshfactory/contracts';
 import { apiSend, Button, Dialog, messageOf, Notice } from '@freshfactory/ui';
 import { useMutation } from '@tanstack/react-query';
+import type { z } from 'zod';
 
 const SCRIPT = 'https://checkout.razorpay.com/v1/checkout.js';
 
@@ -42,13 +41,14 @@ function loadRazorpay(): Promise<void> {
   return loading;
 }
 
-export const startPayment = async (orderId: string): Promise<PaymentStart> =>
-  paymentStartSchema.parse(await apiSend('POST', `/orders/${orderId}/payment`));
+/** The path is what is being paid for: an order, or money for the balance. */
+export const startPayment = async (path: string): Promise<PaymentStart> =>
+  paymentStartSchema.parse(await apiSend('POST', `${path}/payment`));
 
 /** Resolves with the result to verify, or null when the customer closed the window. */
 export async function openRazorpay(
   start: Extract<PaymentStart, { provider: 'razorpay' }>,
-  order: Order,
+  description: string,
   customer: Customer,
 ): Promise<{ paymentId: string; signature: string } | null> {
   await loadRazorpay();
@@ -61,7 +61,7 @@ export async function openRazorpay(
       amount: start.amountPaise,
       currency: 'INR',
       name: 'FreshFactory',
-      description: `Order ${order.number}`,
+      description,
       timeout: start.secondsLeft,
       prefill: { name: customer.name, email: customer.email, contact: customer.phone ?? '' },
       theme: { color: '#17633f' },
@@ -78,25 +78,29 @@ const outcomes: { outcome: TestPayment['outcome']; label: string }[] = [
   { outcome: 'delay', label: 'Pay, but confirm 20 seconds later' },
 ];
 
-export function TestPaymentDialog({
-  order,
+export function TestPaymentDialog<T>({
+  path,
+  amountPaise,
+  schema,
   onDone,
   onClose,
 }: {
-  order: Order;
-  onDone: (order: Order) => void;
+  path: string;
+  amountPaise: number;
+  /** What the API answers with. */
+  schema: z.ZodType<T>;
+  onDone: (result: T) => void;
   onClose: () => void;
 }) {
   const pay = useMutation({
     mutationFn: async (outcome: TestPayment['outcome']) =>
-      orderSchema.parse(await apiSend('POST', `/orders/${order.id}/payment/test`, { outcome })),
+      schema.parse(await apiSend('POST', `${path}/payment/test`, { outcome })),
     onSuccess: onDone,
   });
   return (
     <Dialog title="Test payment" onClose={onClose}>
       <p className="text-muted-foreground">
-        No real money moves. Choose what should happen to this {formatPaise(order.totalPaise)}{' '}
-        payment.
+        No real money moves. Choose what should happen to this {formatPaise(amountPaise)} payment.
       </p>
       {pay.isError && <Notice kind="error">{messageOf(pay.error)}</Notice>}
       <div className="mt-5 grid gap-3">

@@ -72,7 +72,7 @@ export function OrdersPage() {
         </Link>
       </div>
       <Filters
-        key={filter}
+        key={`filters ${filter}`}
         params={params}
         search={search}
         onChange={(next, text) => setParams(next, { state: { search: text } })}
@@ -84,7 +84,9 @@ export function OrdersPage() {
           {search || params.size > 0 ? 'No order matches this search.' : 'No orders yet.'}
         </p>
       )}
-      {items.length > 0 && <OrderTable key={filter} items={items} status={status} next={next} />}
+      {items.length > 0 && (
+        <OrderTable key={`table ${filter}`} items={items} status={status} next={next} />
+      )}
       {orders.hasNextPage && (
         <Button
           variant="outline"

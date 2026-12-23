@@ -98,6 +98,7 @@ export const paymentStatusLabels: Record<PaymentStatus, string> = {
 
 export const orderEventLabels = {
   PLACED: 'Order placed',
+  FROM_PLAN: 'Ordered from the plan, paid from the balance',
   CONFIRMED: 'Payment received, order confirmed',
   EXPIRED: 'Not paid in time',
   REPLACED: 'Replaced by a newer order',
@@ -109,6 +110,7 @@ export const orderEventLabels = {
   STEP_UNDONE: 'Status corrected',
   REFUND_STARTED: 'Refund started',
   REFUND_COMPLETED: 'Refund completed',
+  RETURNED_TO_BALANCE: 'Money returned to the balance',
   REPLACEMENT_PLACED: 'Free replacement arranged',
   REPLACEMENT_SENT: 'Free replacement ordered',
 } as const;
@@ -159,6 +161,8 @@ export const orderSchema = z.object({
   deliveryFeePaise: z.number(),
   totalPaise: z.number(),
   paymentStatus: z.enum(paymentStatuses),
+  /** Set when the order came from a plan and was paid from the balance. */
+  subscriptionId: z.string().nullable(),
   refunds: z.array(refundSchema),
   /** Set when this order is a free replacement for another one. */
   replacementFor: orderLinkSchema.nullable(),
@@ -205,9 +209,10 @@ export type TestPayment = z.infer<typeof testPaymentSchema>;
 
 export const notificationSchema = z.object({
   id: z.string(),
-  orderId: z.string(),
-  /** Set when the message is about a support ticket. */
+  /** What the message is about. With none of these, it is about the balance. */
+  orderId: z.string().nullable(),
   ticketId: z.string().nullable(),
+  subscriptionId: z.string().nullable(),
   title: z.string(),
   text: z.string(),
   createdAt: z.iso.datetime(),

@@ -12,6 +12,8 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 const links: { to: string; label: string; permission: Permission }[] = [
   { to: '/orders', label: 'Orders', permission: 'orders.view' },
+  { to: '/plans', label: 'Plans', permission: 'customer.view' },
+  { to: '/demand', label: 'Demand', permission: 'supply.plan' },
   { to: '/tickets', label: 'Tickets', permission: 'tickets.handle' },
   { to: '/customers', label: 'Customers', permission: 'customer.view' },
   { to: '/products', label: 'Products', permission: 'catalogue.view' },

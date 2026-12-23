@@ -8,16 +8,20 @@ import './index.css';
 import { PlainLayout, StaffLayout } from './layout.js';
 import { AcceptInvitationPage } from './pages/accept-invitation.js';
 import { AuditPage } from './pages/audit.js';
+import { BalanceReturnsPage } from './pages/balance-returns.js';
 import { DeliveryAreaPage, NewDeliveryAreaPage } from './pages/delivery-area.js';
 import { DeliveryPage } from './pages/delivery.js';
 import { CustomerPage } from './pages/customer.js';
 import { CustomersPage } from './pages/customers.js';
+import { DemandPage } from './pages/demand.js';
 import { HomePage } from './pages/home.js';
 import { LoginPage } from './pages/login.js';
 import { NotFoundPage } from './pages/not-found.js';
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/password-reset.js';
 import { OrderPage } from './pages/order.js';
 import { OrdersPage } from './pages/orders.js';
+import { PlanPage } from './pages/plan.js';
+import { PlansPage } from './pages/plans.js';
 import { PreparationPage } from './pages/preparation.js';
 import { NewProductPage, ProductPage } from './pages/product.js';
 import { ProductsPage } from './pages/products.js';
@@ -69,6 +73,8 @@ const router = createBrowserRouter([
             children: [
               { path: '/customers', element: <CustomersPage /> },
               { path: '/customers/:id', element: <CustomerPage /> },
+              { path: '/plans', element: <PlansPage /> },
+              { path: '/plans/:id', element: <PlanPage /> },
             ],
           },
           {
@@ -77,7 +83,12 @@ const router = createBrowserRouter([
               { path: '/tickets', element: <TicketsPage /> },
               { path: '/tickets/:id', element: <TicketPage /> },
               { path: '/refund-requests', element: <RefundRequestsPage /> },
+              { path: '/balance-returns', element: <BalanceReturnsPage /> },
             ],
+          },
+          {
+            element: <RequirePermission permission="supply.plan" />,
+            children: [{ path: '/demand', element: <DemandPage /> }],
           },
           {
             element: <RequirePermission permission="catalogue.view" />,

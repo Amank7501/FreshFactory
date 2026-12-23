@@ -23,6 +23,16 @@ export const publicConfigSchema = z.object({
   googleLogin: z.boolean(),
   /** False until a payment provider is set up. */
   ordering: z.boolean(),
+  /** Null while plans and adding money are switched off. */
+  subscriptions: z
+    .object({
+      minTopUpPaise: z.number(),
+      maxTopUpPaise: z.number(),
+      maxBalancePaise: z.number(),
+      maxPauseDays: z.number(),
+      deliveryFeePaise: z.number(),
+    })
+    .nullable(),
   termsVersion: z.string(),
   support: z.object({
     /** Days after the delivery date in which a problem can be reported. */

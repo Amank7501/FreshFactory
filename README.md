@@ -50,7 +50,7 @@ Uploaded photos are kept in `apps/api/media`, which Git ignores. Set `MEDIA_DIR`
 
 ### Payments
 
-With the settings in `.env.example`, orders use a pretend payment page and no money moves. To use Razorpay test mode, follow [the payments guide](docs/PAYMENTS.md).
+With the settings in `.env.example`, orders use a pretend payment page and no money moves. To use Razorpay test mode, follow [the payments guide](docs/PAYMENTS.md). It also covers plans paid from a prepaid balance.
 
 ### Google login
 

@@ -25,7 +25,15 @@ Restart the API after changing any of these settings.
 4. Place an order and pay with the [test details Razorpay publishes](https://razorpay.com/docs/payments/payments/test-card-details/). Then cancel it and check the refund in the dashboard.
 5. For a partial refund, place another order, open it in the admin app and choose **Ask for a refund**. An Owner/Admin approves it under **Tickets**, **Refund requests**.
 
+6. Add money under **Account**, **Balance**, then ask for part of it back. An Owner/Admin approves it under **Tickets**, **Balance returns**.
+
 Outside production the API refuses live keys, because they move real money. Never put a secret in `.env.example`, code, an issue or a chat.
+
+## Plans and prepaid balance
+
+`PREPAID_BALANCE` turns starting plans and adding money `on` or `off`. Left out, it is on locally and off in production. Before turning it on in production, get professional advice on the rules for prepaid money, tax and returns. Turning it off later stops new plans and top-ups. Existing balances, plans and returns keep working.
+
+Razorpay refunds a payment for about six months. An older part of a balance return must be sent by bank transfer, and the approval asks for its reference.
 
 ## Payment messages (webhooks)
 
@@ -48,4 +56,5 @@ If money arrives after an order expired, the order is confirmed when its place i
 | "Refund delayed" on an order         | Read the reason on the same page. Too little balance at Razorpay is common. It retries by itself. |
 | Paid, but still "Awaiting payment"   | Wait a few minutes, then check that background jobs started in the API log.                       |
 | "Payment is not available right now" | Check the keys. The API log names the reason without showing them.                                |
+| "Plans are not open yet"             | `PREPAID_BALANCE` is `off`, or missing in production.                                             |
 | "Ordering is not open yet"           | `PAYMENT_PROVIDER` is `none` or missing.                                                          |

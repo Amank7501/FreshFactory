@@ -28,10 +28,10 @@ These are the rules the software must enforce.
 - A reply to a recently solved ticket opens it again.
 - Staff notes, refund reasons and status reasons are never shown to customers.
 - Support and Operations Manager can ask for a refund of any amount left on the payment. Only an Owner/Admin can approve it.
-- All refunds together never exceed the payment, and go back to the original payment method.
+- All refunds together never exceed the payment, and go back to the original payment method, or to the balance for a plan order.
 - A replacement is free, holds only items from the original order, and needs an open slot. It does not count as a sale.
 - Ticket photos are private and deleted a configurable time after the ticket is solved, 180 days by default.
-- Sales are payments received and refunds are refunds completed, by date in the business timezone. Net is the difference. Only an Owner/Admin sees them.
+- Sales are order payments received and plan deliveries charged, and refunds are refunds completed, by date in the business timezone. Net is the difference. Only an Owner/Admin sees them.
 
 ## Products and delivery areas
 
@@ -45,9 +45,31 @@ These are the rules the software must enforce.
 
 ## Subscriptions
 
-- Each scheduled date creates at most one order.
-- Each delivery is debited once from the customer's prepaid balance.
-- Changes apply only before the cutoff.
+- A plan is one pack size, a quantity, weekdays, a slot and an address.
+- Each scheduled date creates at most one order, at the cutoff.
+- Each delivery is charged once to the customer's prepaid balance, with the normal delivery fee and the price in force at the cutoff. The smallest-order rule does not apply.
+- Skipping, changing and pausing apply only before the cutoff. A delivery past its cutoff still arrives, even when the plan is cancelled.
+- A planned delivery holds its place. Without a free place it keeps trying until the cutoff.
+- A delivery that cannot be made, or that the balance does not cover in full, is not charged. The customer is told why.
+- After a configurable number of deliveries in a row missed for a low balance, 3 by default, the plan pauses until the customer resumes it.
+- A pause has an end date, at most 60 days ahead by default. The customer is reminded before deliveries start again.
+- Customers with a plan are told about a price change.
+
+## Prepaid balance
+
+- Only a server-verified payment adds money. By default a customer adds ₹100 to ₹5,000 at a time and holds up to ₹10,000.
+- The balance pays only for plan deliveries, never goes below zero and never expires.
+- Money for a cancelled or refunded plan order goes back to the balance.
+- Unused money is returned on request, after an Owner/Admin approves.
+- Only an Owner/Admin can correct a balance, with a reason. The customer is told.
+- Adding money is not a sale. A plan delivery is a sale when it is charged.
+- Starting plans and adding money are switched off in production unless turned on there.
+
+## Supply planning
+
+- Milk needed is the ordered amount, times the milk used per litre, kilogram or piece, plus a buffer, 5% by default.
+- A product without a milk figure is listed as missing, never counted as zero.
+- Supply is confirmed only after the cutoff, once every plan delivery is handled. A correction needs a reason.
 
 ## Quality and stock
 
@@ -61,7 +83,7 @@ These are the rules the software must enforce.
 - Staff roles: Owner/Admin, Operations Manager, QC Operator, Delivery Partner, Support.
 - Staff join only by invitation and must use two-step verification.
 - Deactivating someone, changing their role or resetting their 2FA signs them out at once.
-- Owner/Admin manages products, prices and areas. Operations Manager can change daily limits and single dates. Support can only view them. Both can view orders and customers and handle tickets. Operations Manager can also prepare orders and send replacements.
+- Owner/Admin manages products, prices and areas. Operations Manager can change daily limits and single dates. Support can only view them. Both can view orders, customers, plans and balances, handle tickets, skip, pause or cancel a plan with a reason, and ask for unused money to be returned. Operations Manager can also prepare orders, send replacements and plan supply.
 - There is always at least one active Owner/Admin.
 - Staff account changes are recorded with a reason. Product and delivery changes are recorded too. Records cannot be erased.
 - Customers see only their own data, and delivery partners only their assigned stops.

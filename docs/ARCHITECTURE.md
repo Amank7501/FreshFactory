@@ -51,9 +51,19 @@ Set `TRUST_PROXY_HOPS` to the real number of proxies on a server. Login limits u
 - **Placing an order locks** the customer, the area and the products, always in that order. Two people cannot take the last place, and two orders cannot block each other.
 - **One function prices a cart** (`orders/price-cart.ts`), for both the cart page and the order.
 - **The server never trusts the browser about money.** Every route to a confirmed payment goes through `PaymentsService.settle`, which asks the provider. See [Payments](PAYMENTS.md).
-- **The ledger is append-only.** A finished order always adds up to zero.
+- **The ledger is append-only.** It keeps two accounts per customer: `ORDER` for orders and their payments, where a finished order adds up to zero, and `BALANCE` for prepaid money.
 - **Background work** runs every minute through pg-boss in the same database, and sooner after a change. What is due is read from our own tables, so a lost or repeated job does no harm. It expires unpaid orders, checks payments, sends refunds and sends emails.
 - The cart stays on the customer's device and holds only pack sizes and quantities.
+
+## Plans, balance and supply
+
+- **A planned delivery holds its place** like an order does, for the dates customers can already book. `orders/capacity.ts` counts both, so they never overbook together.
+- **At the cutoff, a planned delivery becomes a normal order** and is paid from the balance in the same transaction. `PlanWorkService.order` does this every minute. The database allows one delivery per plan and date, and one charge per order.
+- **The clock decides whether a delivery can change**, not whether the job has run. After downtime the job catches up, but never after the slot has started.
+- **The balance is the sum of its ledger entries.** No total is stored. A database trigger refuses an entry that would take it below zero.
+- **A payment is for an order or for adding money**, never both, and both go through `PaymentsService.settle`.
+- **Unused money goes back to the payments it came from**, newest first. What the provider can no longer refund is paid by bank transfer, and only the reference is kept.
+- **Demand is counted from orders and plans each time.** A confirmed supply plan is a saved record. Confirming again adds a version, and never changes an order.
 
 ## Preparation and support
 

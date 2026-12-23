@@ -39,6 +39,12 @@ model Customer {
   notifications Notification[]
   tickets       Ticket[]
 
+  subscriptions    Subscription[]
+  topUps           TopUp[]
+  balanceReturns   BalanceReturn[]
+  /// When the last low balance message was sent. Cleared when money is added.
+  lowBalanceToldAt DateTime?       @map("low_balance_told_at") @db.Timestamptz(3)
+
   @@map("customer")
 }
 
@@ -118,6 +124,9 @@ model Address {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  subscriptions Subscription[]
+  deliveries    SubscriptionDelivery[]
+
   @@index([customerId])
   @@map("address")
 }
@@ -157,6 +166,9 @@ model Staff {
 
   refundRequests  RefundRequest[] @relation("RefundRequestedBy")
   refundDecisions RefundRequest[] @relation("RefundDecidedBy")
+  returnRequests  BalanceReturn[] @relation("ReturnRequestedBy")
+  returnDecisions BalanceReturn[] @relation("ReturnDecidedBy")
+  supplyPlans     SupplyPlan[]
 
   @@map("staff")
 }
@@ -312,27 +324,30 @@ model Category {
 }
 
 model Product {
-  id          String        @id @default(uuid())
-  categoryId  String        @map("category_id")
-  category    Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  name        String
-  slug        String        @unique
-  description String
-  ingredients String
-  storage     String
-  shelfLife   String        @map("shelf_life")
-  unit        ProductUnit
-  status      ProductStatus @default(DRAFT)
+  id               String        @id @default(uuid())
+  categoryId       String        @map("category_id")
+  category         Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name             String
+  slug             String        @unique
+  description      String
+  ingredients      String
+  storage          String
+  shelfLife        String        @map("shelf_life")
+  unit             ProductUnit
+  status           ProductStatus @default(DRAFT)
   /// Counted in the product's unit across all pack sizes. Null means no limit.
-  dailyLimit  Int?          @map("daily_limit")
-  sortOrder   Int           @default(0) @map("sort_order")
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  dailyLimit       Int?          @map("daily_limit")
+  sortOrder        Int           @default(0) @map("sort_order")
+  /// Millilitres of milk used per litre, kilogram or piece. Null until someone measures it.
+  milkMlPerMeasure Int?          @map("milk_ml_per_measure")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  variants   ProductVariant[]
-  images     ProductImage[]
-  dateLimits ProductDailyLimit[]
-  orderItems OrderItem[]
+  variants    ProductVariant[]
+  images      ProductImage[]
+  dateLimits  ProductDailyLimit[]
+  orderItems  OrderItem[]
+  supplyLines SupplyPlanLine[]
 
   @@index([categoryId])
   @@map("product")
@@ -349,18 +364,22 @@ model ProductVariant {
   prices     VariantPrice[]
   orderItems OrderItem[]
 
+  subscriptions Subscription[]
+
   @@unique([productId, size])
   @@map("product_variant")
 }
 
 /// The price in force is the one with the latest start time that has passed.
 model VariantPrice {
-  id         String         @id @default(uuid())
-  variantId  String         @map("variant_id")
-  variant    ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
-  pricePaise Int            @map("price_paise")
-  startsAt   DateTime       @map("starts_at") @db.Timestamptz(3)
-  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  id          String         @id @default(uuid())
+  variantId   String         @map("variant_id")
+  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  pricePaise  Int            @map("price_paise")
+  startsAt    DateTime       @map("starts_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When customers with a plan were told about this price.
+  announcedAt DateTime?      @map("announced_at") @db.Timestamptz(3)
 
   @@unique([variantId, startsAt])
   @@map("variant_price")
@@ -430,6 +449,10 @@ model DeliverySlot {
   exceptions SlotException[]
   orders     CustomerOrder[]
 
+  subscriptions Subscription[]
+  planned       SubscriptionDelivery[]
+  supplyPlans   SupplyPlan[]
+
   @@unique([zoneId, name])
   @@map("delivery_slot")
 }
@@ -480,34 +503,50 @@ enum LedgerType {
   ORDER
   ORDER_REVERSAL
   REFUND
+  TOP_UP
+  DELIVERY
+  DELIVERY_RETURN
+  BALANCE_RETURN
+  ADJUSTMENT
 
   @@map("ledger_type")
+}
+
+/// Keeps money for one-time orders apart from money the customer can spend on deliveries.
+enum LedgerAccount {
+  ORDER
+  BALANCE
+
+  @@map("ledger_account")
 }
 
 /// Keeps its own copy of the address, slot times and amounts, so later changes never alter an order.
 /// A partial unique index in the migration allows one unpaid order per customer.
 model CustomerOrder {
-  id               String       @id @default(uuid())
-  number           String       @unique
-  customerId       String       @map("customer_id")
-  customer         Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  checkoutKey      String       @map("checkout_key")
-  status           OrderStatus  @default(AWAITING_PAYMENT)
-  slotId           String       @map("slot_id")
-  slot             DeliverySlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
-  deliveryDate     DateTime     @map("delivery_date") @db.Date
-  slotName         String       @map("slot_name")
-  startMinute      Int          @map("start_minute")
-  endMinute        Int          @map("end_minute")
-  cutoffAt         DateTime     @map("cutoff_at") @db.Timestamptz(3)
+  id               String                @id @default(uuid())
+  number           String                @unique
+  customerId       String                @map("customer_id")
+  customer         Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  checkoutKey      String                @map("checkout_key")
+  status           OrderStatus           @default(AWAITING_PAYMENT)
+  slotId           String                @map("slot_id")
+  slot             DeliverySlot          @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  deliveryDate     DateTime              @map("delivery_date") @db.Date
+  slotName         String                @map("slot_name")
+  startMinute      Int                   @map("start_minute")
+  endMinute        Int                   @map("end_minute")
+  cutoffAt         DateTime              @map("cutoff_at") @db.Timestamptz(3)
   address          Json
-  subtotalPaise    Int          @map("subtotal_paise")
-  deliveryFeePaise Int          @map("delivery_fee_paise")
-  totalPaise       Int          @map("total_paise")
-  placedAt         DateTime     @map("placed_at") @db.Timestamptz(3)
-  payBy            DateTime     @map("pay_by") @db.Timestamptz(3)
+  subtotalPaise    Int                   @map("subtotal_paise")
+  deliveryFeePaise Int                   @map("delivery_fee_paise")
+  totalPaise       Int                   @map("total_paise")
+  placedAt         DateTime              @map("placed_at") @db.Timestamptz(3)
+  payBy            DateTime              @map("pay_by") @db.Timestamptz(3)
   /// Set on a free replacement, which has no payment.
-  replacementForId String?      @map("replacement_for_id")
+  replacementForId String?               @map("replacement_for_id")
+  /// Set when a plan made this order. It is paid from the balance and has no payment.
+  planDeliveryId   String?               @unique @map("plan_delivery_id")
+  planDelivery     SubscriptionDelivery? @relation(fields: [planDeliveryId], references: [id], onDelete: Restrict)
 
   replacementFor CustomerOrder?  @relation("Replacement", fields: [replacementForId], references: [id], onDelete: Restrict)
   replacements   CustomerOrder[] @relation("Replacement")
@@ -564,19 +603,21 @@ model OrderEvent {
   @@map("order_event")
 }
 
-/// One per order. The provider allows several attempts to pay the same provider order.
+/// For either an order or adding money. The provider allows several attempts to pay the same one.
 model Payment {
-  id               String        @id @default(uuid())
-  orderId          String        @unique @map("order_id")
-  order            CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  amountPaise      Int           @map("amount_paise")
-  status           PaymentStatus @default(PENDING)
-  gatewayOrderId   String?       @unique @map("gateway_order_id")
-  gatewayPaymentId String?       @unique @map("gateway_payment_id")
-  startedAt        DateTime?     @map("started_at") @db.Timestamptz(3)
-  paidAt           DateTime?     @map("paid_at") @db.Timestamptz(3)
+  id               String         @id @default(uuid())
+  orderId          String?        @unique @map("order_id")
+  topUpId          String?        @unique @map("top_up_id")
+  topUp            TopUp?         @relation(fields: [topUpId], references: [id], onDelete: Restrict)
+  order            CustomerOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  amountPaise      Int            @map("amount_paise")
+  status           PaymentStatus  @default(PENDING)
+  gatewayOrderId   String?        @unique @map("gateway_order_id")
+  gatewayPaymentId String?        @unique @map("gateway_payment_id")
+  startedAt        DateTime?      @map("started_at") @db.Timestamptz(3)
+  paidAt           DateTime?      @map("paid_at") @db.Timestamptz(3)
   /// When to ask the provider again. Null once there is nothing left to ask.
-  nextCheckAt      DateTime?     @map("next_check_at") @db.Timestamptz(3)
+  nextCheckAt      DateTime?      @map("next_check_at") @db.Timestamptz(3)
 
   refunds Refund[]
 
@@ -604,6 +645,10 @@ model Refund {
   ledger  LedgerEntry[]
   request RefundRequest?
 
+  /// Set when this returns unused balance.
+  balanceReturnId String?        @map("balance_return_id")
+  balanceReturn   BalanceReturn? @relation(fields: [balanceReturnId], references: [id], onDelete: Restrict)
+
   @@index([paymentId])
   @@index([completedAt])
   @@index([nextTryAt])
@@ -623,42 +668,53 @@ model PaymentEvent {
 /// Append-only: a trigger in the migration rejects updates and deletes.
 /// Positive amounts are owed to the customer and negative amounts are used or returned.
 /// Partial unique indexes in the migration allow one payment and one charge per order.
+/// Another trigger keeps the balance from going below zero.
 model LedgerEntry {
-  id          BigInt        @id @default(autoincrement())
-  customerId  String        @map("customer_id")
-  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  orderId     String        @map("order_id")
-  order       CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  type        LedgerType
-  amountPaise Int           @map("amount_paise")
+  id              BigInt         @id @default(autoincrement())
+  customerId      String         @map("customer_id")
+  customer        Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  account         LedgerAccount  @default(ORDER)
+  orderId         String?        @map("order_id")
+  order           CustomerOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  topUpId         String?        @unique @map("top_up_id")
+  topUp           TopUp?         @relation(fields: [topUpId], references: [id], onDelete: Restrict)
+  balanceReturnId String?        @unique @map("balance_return_id")
+  balanceReturn   BalanceReturn? @relation(fields: [balanceReturnId], references: [id], onDelete: Restrict)
+  /// Keeps a repeated correction from counting twice.
+  requestKey      String?        @unique @map("request_key")
+  type            LedgerType
+  amountPaise     Int            @map("amount_paise")
   /// Set on both entries of a refund: giving the amount back, and sending it.
-  refundId    String?       @map("refund_id")
-  refund      Refund?       @relation(fields: [refundId], references: [id], onDelete: Restrict)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  refundId        String?        @map("refund_id")
+  refund          Refund?        @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@unique([refundId, type])
   @@index([orderId])
-  @@index([customerId])
+  @@index([customerId, account])
   @@map("ledger_entry")
 }
 
 /// Shown in the app and also sent by email.
 model Notification {
-  id          String        @id @default(uuid())
-  customerId  String        @map("customer_id")
-  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  orderId     String        @map("order_id")
-  order       CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  id             String         @id @default(uuid())
+  customerId     String         @map("customer_id")
+  customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// A message is about an order, a ticket or a plan. With none of them, it is about the balance.
+  orderId        String?        @map("order_id")
+  order          CustomerOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  subscriptionId String?        @map("subscription_id")
+  subscription   Subscription?  @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
   /// Set when the message is about a ticket.
-  ticketId    String?       @map("ticket_id")
-  ticket      Ticket?       @relation(fields: [ticketId], references: [id], onDelete: Restrict)
-  title       String
-  text        String
-  createdAt   DateTime      @map("created_at") @db.Timestamptz(3)
-  readAt      DateTime?     @map("read_at") @db.Timestamptz(3)
-  emailTries  Int           @default(0) @map("email_tries")
+  ticketId       String?        @map("ticket_id")
+  ticket         Ticket?        @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  title          String
+  text           String
+  createdAt      DateTime       @map("created_at") @db.Timestamptz(3)
+  readAt         DateTime?      @map("read_at") @db.Timestamptz(3)
+  emailTries     Int            @default(0) @map("email_tries")
   /// Null once the email is sent or given up.
-  nextEmailAt DateTime?     @map("next_email_at") @db.Timestamptz(3)
+  nextEmailAt    DateTime?      @map("next_email_at") @db.Timestamptz(3)
 
   @@index([customerId, createdAt])
   @@index([nextEmailAt])
@@ -774,10 +830,180 @@ model RefundRequest {
   decidedBy      Staff?              @relation("RefundDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
   decidedAt      DateTime?           @map("decided_at") @db.Timestamptz(3)
   decisionReason String?             @map("decision_reason")
+  /// True when the money went to the balance, so there is no refund at the provider.
+  toBalance      Boolean             @default(false) @map("to_balance")
   refundId       String?             @unique @map("refund_id")
   refund         Refund?             @relation(fields: [refundId], references: [id], onDelete: Restrict)
 
   @@index([orderId])
   @@index([status, requestedAt])
   @@map("refund_request")
+}
+
+// ---- Plans, balance and supply ----
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+
+  @@map("subscription_status")
+}
+
+/// Regular deliveries of one pack. Deliveries stop between pausedFrom and resumeOn.
+/// PAUSED means stopped with no end date, until the customer starts the plan again.
+model Subscription {
+  id           String             @id @default(uuid())
+  number       String             @unique
+  customerId   String             @map("customer_id")
+  customer     Customer           @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  requestKey   String             @map("request_key")
+  status       SubscriptionStatus @default(ACTIVE)
+  variantId    String             @map("variant_id")
+  variant      ProductVariant     @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  quantity     Int
+  weekdays     Int[]
+  slotId       String             @map("slot_id")
+  slot         DeliverySlot       @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  addressId    String?            @map("address_id")
+  address      Address?           @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  startDate    DateTime           @map("start_date") @db.Date
+  pausedFrom   DateTime?          @map("paused_from") @db.Date
+  resumeOn     DateTime?          @map("resume_on") @db.Date
+  /// When to remind the customer that deliveries start again.
+  remindAt     DateTime?          @map("remind_at") @db.Timestamptz(3)
+  /// Deliveries exist for every matching date up to here.
+  plannedUntil DateTime?          @map("planned_until") @db.Date
+  /// Deliveries in a row that the balance could not pay for.
+  missedInRow  Int                @default(0) @map("missed_in_row")
+  createdAt    DateTime           @map("created_at") @db.Timestamptz(3)
+  cancelledAt  DateTime?          @map("cancelled_at") @db.Timestamptz(3)
+
+  deliveries    SubscriptionDelivery[]
+  notifications Notification[]
+
+  @@unique([customerId, requestKey])
+  @@index([status, plannedUntil])
+  @@index([variantId])
+  @@map("subscription")
+}
+
+enum PlanDeliveryStatus {
+  PLANNED
+  SKIPPED
+  ORDERED
+  MISSED
+
+  @@map("plan_delivery_status")
+}
+
+/// One date of a plan. A planned one without a problem holds a slot place and product quantity.
+model SubscriptionDelivery {
+  id             String             @id @default(uuid())
+  subscriptionId String             @map("subscription_id")
+  subscription   Subscription       @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  date           DateTime           @db.Date
+  status         PlanDeliveryStatus @default(PLANNED)
+  quantity       Int
+  /// True when the customer chose another quantity for this date.
+  isOwnQuantity  Boolean            @default(false) @map("is_own_quantity")
+  /// Copied here, so a later change to the plan never alters a delivery past its cutoff.
+  slotId         String             @map("slot_id")
+  slot           DeliverySlot       @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  addressId      String?            @map("address_id")
+  address        Address?           @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  cutoffAt       DateTime           @map("cutoff_at") @db.Timestamptz(3)
+  problem        String?
+  /// When to look for a free place again.
+  retryAt        DateTime?          @map("retry_at") @db.Timestamptz(3)
+
+  order CustomerOrder?
+
+  @@unique([subscriptionId, date])
+  @@index([slotId, date])
+  @@index([status, cutoffAt])
+  @@index([retryAt])
+  @@map("subscription_delivery")
+}
+
+/// Money a customer adds to the balance. Its payment holds the status.
+model TopUp {
+  id          String   @id @default(uuid())
+  number      String   @unique
+  customerId  String   @map("customer_id")
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  requestKey  String   @map("request_key")
+  amountPaise Int      @map("amount_paise")
+  createdAt   DateTime @map("created_at") @db.Timestamptz(3)
+  payBy       DateTime @map("pay_by") @db.Timestamptz(3)
+
+  payment Payment?
+  ledger  LedgerEntry?
+
+  @@unique([customerId, requestKey])
+  @@map("top_up")
+}
+
+/// A request to give unused balance back. A partial unique index allows one waiting per customer.
+model BalanceReturn {
+  id                String              @id @default(uuid())
+  customerId        String              @map("customer_id")
+  customer          Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  amountPaise       Int                 @map("amount_paise")
+  /// The part paid by bank transfer instead of through the provider.
+  transferPaise     Int                 @default(0) @map("transfer_paise")
+  transferReference String?             @map("transfer_reference")
+  reason            String?
+  status            RefundRequestStatus @default(PENDING)
+  /// Null when the customer asked.
+  requestedById     String?             @map("requested_by_id")
+  requestedBy       Staff?              @relation("ReturnRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  requestedAt       DateTime            @map("requested_at") @db.Timestamptz(3)
+  decidedById       String?             @map("decided_by_id")
+  decidedBy         Staff?              @relation("ReturnDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt         DateTime?           @map("decided_at") @db.Timestamptz(3)
+  decisionReason    String?             @map("decision_reason")
+
+  refunds Refund[]
+  ledger  LedgerEntry?
+
+  @@index([customerId])
+  @@index([status, requestedAt])
+  @@map("balance_return")
+}
+
+/// What was confirmed for a slot and date. Confirming again adds a version and keeps the old one.
+model SupplyPlan {
+  id            String       @id @default(uuid())
+  slotId        String       @map("slot_id")
+  slot          DeliverySlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  date          DateTime     @db.Date
+  version       Int
+  bufferPercent Int          @map("buffer_percent")
+  confirmedById String       @map("confirmed_by_id")
+  confirmedBy   Staff        @relation(fields: [confirmedById], references: [id], onDelete: Restrict)
+  confirmedAt   DateTime     @map("confirmed_at") @db.Timestamptz(3)
+
+  lines SupplyPlanLine[]
+
+  @@unique([slotId, date, version])
+  @@map("supply_plan")
+}
+
+/// Keeps its own copy of every figure, so the calculation can be checked later.
+model SupplyPlanLine {
+  planId           String      @map("plan_id")
+  plan             SupplyPlan  @relation(fields: [planId], references: [id], onDelete: Restrict)
+  productId        String      @map("product_id")
+  product          Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName      String      @map("product_name")
+  unit             ProductUnit
+  amount           Int
+  milkMlPerMeasure Int?        @map("milk_ml_per_measure")
+  adjustmentMl     Int         @default(0) @map("adjustment_ml")
+  reason           String?
+  milkMl           Int?        @map("milk_ml")
+
+  @@id([planId, productId])
+  @@map("supply_plan_line")
 }

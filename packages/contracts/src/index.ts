@@ -11,4 +11,5 @@ export * from './operations.js';
 export * from './order-steps.js';
 export * from './orders.js';
 export * from './staff.js';
+export * from './subscriptions.js';
 export * from './support.js';

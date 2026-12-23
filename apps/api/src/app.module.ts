@@ -8,6 +8,9 @@ import { createCustomerAuth, CUSTOMER_AUTH } from './auth/customer-auth.js';
 import { createStaffAuth, STAFF_AUTH } from './auth/staff-auth.js';
 import { AdminCatalogueController } from './catalogue/admin-catalogue.controller.js';
 import { AdminCatalogueService } from './catalogue/admin-catalogue.service.js';
+import { AdminBalanceController } from './balance/admin-balance.controller.js';
+import { BalanceController } from './balance/balance.controller.js';
+import { BalanceService } from './balance/balance.service.js';
 import { CatalogueController } from './catalogue/catalogue.controller.js';
 import { CatalogueService } from './catalogue/catalogue.service.js';
 import { Clock } from './common/clock.js';
@@ -49,6 +52,12 @@ import { InvitationsController } from './staff/invitations.controller.js';
 import { InvitationsService } from './staff/invitations.service.js';
 import { StaffController } from './staff/staff.controller.js';
 import { StaffService } from './staff/staff.service.js';
+import { AdminSubscriptionsController } from './subscriptions/admin-subscriptions.controller.js';
+import { PlanWorkService } from './subscriptions/plan-work.service.js';
+import { SubscriptionsController } from './subscriptions/subscriptions.controller.js';
+import { SubscriptionsService } from './subscriptions/subscriptions.service.js';
+import { SupplyController } from './supply/supply.controller.js';
+import { SupplyService } from './supply/supply.service.js';
 import { AdminTicketsController } from './support/admin-tickets.controller.js';
 import { AdminTicketsService } from './support/admin-tickets.service.js';
 import { TicketPhotosService } from './support/ticket-photos.service.js';
@@ -87,6 +96,11 @@ export class AppModule {
         DashboardController,
         TicketsController,
         AdminTicketsController,
+        SubscriptionsController,
+        AdminSubscriptionsController,
+        BalanceController,
+        AdminBalanceController,
+        SupplyController,
         NotificationsController,
         WebhookController,
       ],
@@ -120,6 +134,10 @@ export class AppModule {
         TicketPhotosService,
         TicketsService,
         AdminTicketsService,
+        SubscriptionsService,
+        PlanWorkService,
+        BalanceService,
+        SupplyService,
         NotificationsService,
         MaintenanceService,
       ],

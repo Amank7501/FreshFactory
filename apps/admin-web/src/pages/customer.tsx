@@ -10,6 +10,7 @@ import {
 import { apiGet, LoadError, Loading } from '@freshfactory/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
+import { BalanceSection } from '../balance-section.js';
 import { Section } from '../section.js';
 import { useStaff } from '../session.js';
 
@@ -61,6 +62,7 @@ export function CustomerPage() {
             </p>
           )}
         </Section>
+        <BalanceSection customerId={id} search={customer.email} />
         <Section title="Tickets">
           {customer.tickets.length === 0 && <p className="text-muted-foreground">No tickets.</p>}
           <ul className="divide-y divide-border">

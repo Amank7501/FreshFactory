@@ -22,6 +22,8 @@ const envSchema = z
     EMAIL_FROM: z.string().min(3),
     MEDIA_DIR: z.string().min(1).default('media'),
     PAYMENT_PROVIDER: z.enum(['none', 'test', 'razorpay']).default('none'),
+    /** Plans and adding money. Off in production until someone turns it on there. */
+    PREPAID_BALANCE: z.enum(['on', 'off']).optional(),
     RAZORPAY_KEY_ID: optionalText,
     RAZORPAY_KEY_SECRET: optionalText,
     RAZORPAY_WEBHOOK_SECRET: optionalText,
@@ -79,6 +81,10 @@ const envSchema = z
 
 export type Env = z.infer<typeof envSchema>;
 export const ENV = Symbol('ENV');
+
+export const isPrepaidOpen = (env: Env): boolean =>
+  env.PAYMENT_PROVIDER !== 'none' &&
+  (env.PREPAID_BALANCE ?? (env.NODE_ENV === 'production' ? 'off' : 'on')) === 'on';
 
 /** Reports setting names and problems only; values may be secret. */
 export function parseEnv(source: Record<string, string | undefined>): Env {

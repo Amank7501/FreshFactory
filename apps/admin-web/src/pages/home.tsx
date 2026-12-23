@@ -62,18 +62,36 @@ function Attention({
   dashboard: Dashboard;
   canOpenTickets: boolean;
 }) {
-  const { overdue, openTickets, urgentTickets, refundRequests, delayedRefunds, awaitingPayment } =
-    dashboard;
+  const {
+    overdue,
+    openTickets,
+    urgentTickets,
+    refundRequests,
+    delayedRefunds,
+    awaitingPayment,
+    balanceReturns,
+    lateDeliveries,
+  } = dashboard;
   const tickets = canOpenTickets ? '/tickets' : undefined;
   const items = [
     { count: overdue, text: 'due before today and not marked delivered', isProblem: true },
     { count: urgentTickets, text: 'urgent tickets', to: tickets, isProblem: true },
+    {
+      count: lateDeliveries,
+      text: 'plan deliveries past their closing time and not ordered yet',
+      isProblem: true,
+    },
     { count: delayedRefunds, text: 'refunds delayed at the payment provider', isProblem: true },
     { count: openTickets, text: 'tickets to solve', to: tickets },
     {
       count: refundRequests,
       text: 'refund requests waiting for a decision',
       to: canOpenTickets ? '/refund-requests' : undefined,
+    },
+    {
+      count: balanceReturns,
+      text: 'requests to return balance money',
+      to: canOpenTickets ? '/balance-returns' : undefined,
     },
     {
       count: awaitingPayment,
@@ -221,6 +239,11 @@ function SalesSummary() {
             paise={sales.data.refundsPaise}
           />
           <Amount label="Net" note="Sales minus refunds" paise={sales.data.netPaise} />
+          <Amount
+            label="Held in balances now"
+            note="Customers' money for coming plan deliveries, not sales"
+            paise={sales.data.balancesPaise}
+          />
         </dl>
       )}
     </section>

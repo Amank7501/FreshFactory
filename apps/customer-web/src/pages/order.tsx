@@ -90,12 +90,12 @@ function OrderDetail({
   };
   const pay = useMutation({
     mutationFn: async () => {
-      const start = await startPayment(order.id);
+      const start = await startPayment(`/orders/${order.id}`);
       if (start.provider === 'test') {
         setIsTestOpen(true);
         return;
       }
-      const result = await openRazorpay(start, order, customer);
+      const result = await openRazorpay(start, `Order ${order.number}`, customer);
       if (result) onChecking(true);
       // Asked even when the window was closed, because some payments finish in another app.
       show(
@@ -126,6 +126,14 @@ function OrderDetail({
         All orders
       </Link>
       <h1 className="mt-3 text-2xl font-bold">Order {order.number}</h1>
+      {order.subscriptionId && (
+        <Link
+          to={`/plans/${order.subscriptionId}`}
+          className="font-semibold text-primary underline"
+        >
+          Part of your plan
+        </Link>
+      )}
       <div className="mt-4 space-y-4">
         <StatusNotice order={order} isWaiting={isWaiting} />
         {pay.isError && (
@@ -208,7 +216,9 @@ function OrderDetail({
       </div>
       {isTestOpen && (
         <TestPaymentDialog
-          order={order}
+          path={`/orders/${order.id}`}
+          amountPaise={order.totalPaise}
+          schema={orderSchema}
           onClose={() => setIsTestOpen(false)}
           onDone={(next) => {
             setIsTestOpen(false);
@@ -254,7 +264,9 @@ function StatusNotice({ order, isWaiting }: { order: Order; isWaiting: boolean }
       {status === 'CONFIRMED' &&
         (replacementFor
           ? 'You have nothing to pay.'
-          : `We received ${formatPaise(order.totalPaise)}.`)}
+          : order.subscriptionId
+            ? `${formatPaise(order.totalPaise)} was taken from your balance.`
+            : `We received ${formatPaise(order.totalPaise)}.`)}
       {status === 'PREPARING' && 'We are getting your order ready.'}
       {status === 'PACKED' && 'Your order is packed and waiting for delivery.'}
       {status === 'EXPIRED' &&
@@ -339,7 +351,7 @@ function CancelDialog({
     <Dialog title="Cancel this order?" onClose={onClose}>
       <p className="text-muted-foreground">
         {order.paymentStatus === 'PAID'
-          ? `We will return ${formatPaise(refundable)} to the way you paid.`
+          ? `We will return ${formatPaise(refundable)} to ${order.subscriptionId ? 'your balance' : 'the way you paid'}.`
           : 'You have not paid for this order.'}
       </p>
       {cancel.isError && <Notice kind="error">{messageOf(cancel.error)}</Notice>}

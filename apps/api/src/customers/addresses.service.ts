@@ -57,6 +57,18 @@ export class AddressesService {
 
   remove(customerId: string, id: string): Promise<void> {
     return this.change(customerId, async (tx) => {
+      const isUsed =
+        (await tx.subscription.findFirst({
+          where: { customerId, addressId: id, status: { not: 'CANCELLED' } },
+        })) ??
+        (await tx.subscriptionDelivery.findFirst({
+          where: { subscription: { customerId }, addressId: id, status: 'PLANNED' },
+        }));
+      if (isUsed) {
+        throw new ConflictException(
+          'A plan delivers to this address. Change or cancel the plan first.',
+        );
+      }
       const { count } = await tx.address.deleteMany({ where: { id, customerId } });
       if (count === 0) throw new NotFoundException('Address not found.');
       const remaining = await tx.address.findMany({

@@ -122,6 +122,8 @@ export const adminProductSchema = createProductSchema.extend({
   slug: z.string(),
   status: productStatusSchema,
   dailyLimit: z.number().nullable(),
+  /** Milk used per litre, kilogram or piece, in millilitres. */
+  milkMlPerMeasure: z.number().nullable(),
   dateLimits: z.array(z.object({ date: dateSchema, limit: z.number() })),
   images: z.array(productImageSchema),
   variants: z.array(

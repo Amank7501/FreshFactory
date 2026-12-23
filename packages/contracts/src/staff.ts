@@ -44,6 +44,11 @@ export const permissions = [
   /** Deciding refund requests. Approving one sends money. */
   'refunds.approve',
   'sales.view',
+  /** Skipping, pausing or cancelling a customer's plan. */
+  'plans.change',
+  /** Seeing demand, setting milk figures and confirming supply plans. */
+  'supply.plan',
+  'balance.adjust',
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -59,10 +64,19 @@ const permissionsByRole: Record<StaffRole, readonly Permission[]> = {
     'orders.prepare',
     'orders.replace',
     'tickets.handle',
+    'plans.change',
+    'supply.plan',
   ],
   QC_OPERATOR: [],
   DELIVERY_PARTNER: [],
-  SUPPORT: ['customer.view', 'catalogue.view', 'delivery.view', 'orders.view', 'tickets.handle'],
+  SUPPORT: [
+    'customer.view',
+    'catalogue.view',
+    'delivery.view',
+    'orders.view',
+    'tickets.handle',
+    'plans.change',
+  ],
 };
 
 /** The API enforces this. The admin app only uses it to hide what a person cannot open. */

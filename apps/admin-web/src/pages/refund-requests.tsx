@@ -131,7 +131,8 @@ function ApproveDialog({ request, onClose }: { request: RefundRequest; onClose: 
   return (
     <Dialog title={`Return ${formatPaise(request.amountPaise)}?`} onClose={onClose}>
       <p className="mb-6 text-muted-foreground">
-        The money goes to the way {request.customerName} paid. This cannot be undone.
+        The money goes to the way {request.customerName} paid, or to their balance if the order came
+        from a plan. This cannot be undone.
       </p>
       {approve.isError && <Notice kind="error">{messageOf(approve.error)}</Notice>}
       <div className="mt-6">

@@ -75,7 +75,7 @@ export class OrdersController {
   @HttpCode(200)
   @ApiOkResponse({ schema: toOpenApi(paymentStartSchema) })
   startPayment(@FromCustomer() customer: CurrentCustomer, @Param('id') id: string) {
-    return this.payments.start(customer.id, id);
+    return this.payments.start(customer.id, { orderId: id });
   }
 
   @Post('orders/:id/payment/verify')
@@ -86,7 +86,7 @@ export class OrdersController {
     @Param('id') id: string,
     @Body(new ZodValidationPipe(verifyPaymentSchema)) body: VerifyPayment,
   ) {
-    await this.payments.verify(customer.id, id, body);
+    await this.payments.verify(customer.id, { orderId: id }, body);
     return this.orders.get(customer.id, id);
   }
 
@@ -99,7 +99,7 @@ export class OrdersController {
     @Param('id') id: string,
     @Body(new ZodValidationPipe(testPaymentSchema)) body: TestPayment,
   ) {
-    await this.payments.payInTestMode(customer.id, id, body.outcome);
+    await this.payments.payInTestMode(customer.id, { orderId: id }, body.outcome);
     return this.orders.get(customer.id, id);
   }
 }

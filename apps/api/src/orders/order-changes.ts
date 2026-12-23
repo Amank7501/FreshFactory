@@ -35,15 +35,29 @@ export async function notify(
   title: string,
   text: string,
   ticketId?: string,
+  byEmail = true,
 ): Promise<void> {
   const { id: orderId, customerId } = order;
+  const nextEmailAt = byEmail ? now : null;
   await tx.notification.create({
-    data: { orderId, customerId, ticketId, title, text, createdAt: now, nextEmailAt: now },
+    data: { orderId, customerId, ticketId, title, text, createdAt: now, nextEmailAt },
   });
 }
 
-/** What can still be returned from a payment. */
-export async function refundableAmount(tx: Transaction, payment: Payment | null): Promise<number> {
+export type PaidOrder = CustomerOrder & { payment: Payment | null };
+
+/** What can still be returned, from the payment or from what the balance was charged. */
+export async function refundableAmount(
+  tx: Transaction,
+  { id: orderId, planDeliveryId, payment }: PaidOrder,
+): Promise<number> {
+  if (planDeliveryId) {
+    const { _sum } = await tx.ledgerEntry.aggregate({
+      where: { orderId, account: 'BALANCE' },
+      _sum: { amountPaise: true },
+    });
+    return -(_sum.amountPaise ?? 0);
+  }
   if (payment?.status !== 'PAID') return 0;
   const { _sum } = await tx.refund.aggregate({
     where: { paymentId: payment.id },
@@ -90,16 +104,16 @@ export async function replaceOrder(tx: Transaction, order: CustomerOrder, now: D
 
 export async function cancelOrder(
   tx: Transaction,
-  order: CustomerOrder & { payment: Payment | null },
+  order: PaidOrder,
   now: Date,
   info: EventInfo = {},
 ) {
   await tx.customerOrder.update({ where: { id: order.id }, data: { status: 'CANCELLED' } });
   await addEvent(tx, order.id, 'CANCELLED', now, info);
   // Part of the payment may already have been returned.
-  const amountPaise = await refundableAmount(tx, order.payment);
-  if (order.payment && amountPaise > 0) {
-    await giveBack(tx, order, order.payment, amountPaise, now, {
+  const amountPaise = await refundableAmount(tx, order);
+  if (amountPaise > 0) {
+    await giveBack(tx, order, amountPaise, now, {
       staffId: info.staffId,
       reason: info.reason ?? 'Cancelled by the customer',
     });
@@ -117,10 +131,12 @@ export async function cancelOrder(
   );
 }
 
-function cancelText(
-  order: CustomerOrder & { payment: Payment | null },
-  refundPaise: number,
-): string {
+function cancelText(order: PaidOrder, refundPaise: number): string {
+  if (order.planDeliveryId) {
+    return refundPaise > 0
+      ? `We returned ${formatPaise(refundPaise)} to your balance.`
+      : 'Your money was already returned to your balance.';
+  }
   if (refundPaise > 0) {
     return `Your refund of ${formatPaise(refundPaise)} has started. We will tell you when it is complete.`;
   }
@@ -129,16 +145,32 @@ function cancelText(
   return 'The order was not paid. If money left your account, it will be returned to you.';
 }
 
-/** Returns part or all of a paid order's money. */
+/**
+ * Returns part or all of an order's money. Money from the balance goes back there at once.
+ * Otherwise a refund to the original payment method starts.
+ */
 export async function giveBack(
   tx: Transaction,
-  order: CustomerOrder,
-  payment: Payment,
+  order: PaidOrder,
   amountPaise: number,
   now: Date,
   info: { staffId?: string; reason: string },
-): Promise<Refund> {
-  const { id: orderId, customerId } = order;
+): Promise<Refund | null> {
+  const { id: orderId, customerId, payment } = order;
+  if (!payment) {
+    await tx.ledgerEntry.create({
+      data: {
+        customerId,
+        orderId,
+        account: 'BALANCE',
+        type: 'DELIVERY_RETURN',
+        amountPaise,
+        createdAt: now,
+      },
+    });
+    await addEvent(tx, orderId, 'RETURNED_TO_BALANCE', now, info);
+    return null;
+  }
   const refund = await startRefund(tx, payment, amountPaise, now, info.reason);
   await tx.ledgerEntry.create({
     data: { customerId, orderId, type: 'ORDER_REVERSAL', amountPaise, refundId: refund.id },
@@ -165,6 +197,9 @@ export async function moveOrder(
       now,
       `Order ${order.number} was delivered`,
       'If something is wrong, open the order and choose "Report a problem".',
+      undefined,
+      // A plan can deliver every day, which would mean an email every day.
+      !order.planDeliveryId,
     );
   } else if (order.status === 'DELIVERED') {
     await notify(

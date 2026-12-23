@@ -84,6 +84,8 @@ export const refundSchema = z.object({
   id: z.string(),
   amountPaise: z.number(),
   status: z.enum(refundStatuses),
+  /** True when the money went to the customer's balance instead of the bank. */
+  toBalance: z.boolean(),
 });
 export type Refund = z.infer<typeof refundSchema>;
 

@@ -18,7 +18,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import type { Actor } from '../staff/staff.service.js';
 import { lockCustomer } from './capacity.js';
-import { giveBack, notify, refundableAmount } from './order-changes.js';
+import { giveBack, notify, refundableAmount, type PaidOrder } from './order-changes.js';
 
 const LIST_SIZE = 100;
 const include = {
@@ -78,22 +78,30 @@ export class RefundRequestsService {
   async approve(actor: Actor & { id: string }, id: string): Promise<RefundRequest> {
     const result = await this.decide(id, async (tx, request, order) => {
       const { amountPaise, reason, ticketId } = request;
-      const payment = await checkAmount(tx, order, amountPaise);
+      await checkAmount(tx, order, amountPaise);
       const now = this.clock.now();
-      const refund = await giveBack(tx, order, payment, amountPaise, now, {
+      const refund = await giveBack(tx, order, amountPaise, now, {
         staffId: actor.id,
         reason,
       });
       await tx.refundRequest.update({
         where: { id },
-        data: { status: 'APPROVED', decidedById: actor.id, decidedAt: now, refundId: refund.id },
+        data: {
+          status: 'APPROVED',
+          decidedById: actor.id,
+          decidedAt: now,
+          refundId: refund?.id,
+          toBalance: !refund,
+        },
       });
       await notify(
         tx,
         order,
         now,
         `We are returning ${formatPaise(amountPaise)} for order ${order.number}`,
-        'The refund goes to the way you paid. We will tell you when it is complete.',
+        refund
+          ? 'The refund goes to the way you paid. We will tell you when it is complete.'
+          : 'It is back in your balance.',
         ticketId ?? undefined,
       );
       await this.record(tx, actor, 'refund.approved', order, reason, { amountPaise });
@@ -124,7 +132,7 @@ export class RefundRequestsService {
     work: (
       tx: Transaction,
       request: Prisma.RefundRequestGetPayload<object>,
-      order: OrderWithPayment,
+      order: PaidOrder,
     ) => Promise<void>,
   ): Promise<RefundRequest> {
     const found = await this.prisma.refundRequest.findUnique({ where: { id } });
@@ -142,7 +150,7 @@ export class RefundRequestsService {
 
   private async withOrder<T>(
     id: string,
-    work: (tx: Transaction, order: OrderWithPayment) => Promise<T>,
+    work: (tx: Transaction, order: PaidOrder) => Promise<T>,
   ): Promise<T> {
     const found = await this.prisma.customerOrder.findUnique({ where: { id } });
     if (!found) throw new NotFoundException('Order not found.');
@@ -164,7 +172,7 @@ export class RefundRequestsService {
     tx: Transaction,
     actor: Actor,
     action: string,
-    order: OrderWithPayment,
+    order: PaidOrder,
     reason: string,
     after: Prisma.InputJsonObject,
   ): Promise<void> {
@@ -181,17 +189,14 @@ export class RefundRequestsService {
   }
 }
 
-type OrderWithPayment = Prisma.CustomerOrderGetPayload<{ include: { payment: true } }>;
-
-async function checkAmount(tx: Transaction, { payment }: OrderWithPayment, amountPaise: number) {
-  const left = await refundableAmount(tx, payment);
-  if (!payment || left === 0) {
+async function checkAmount(tx: Transaction, order: PaidOrder, amountPaise: number): Promise<void> {
+  const left = await refundableAmount(tx, order);
+  if (left === 0) {
     throw new ConflictException('There is nothing left to refund on this order.');
   }
   if (amountPaise > left) {
     throw new ConflictException(`Only ${formatPaise(left)} of this payment is left to refund.`);
   }
-  return payment;
 }
 
 export async function checkTicket(tx: Transaction, id: string, orderId: string): Promise<void> {

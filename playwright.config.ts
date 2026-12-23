@@ -35,7 +35,7 @@ export default defineConfig({
     {
       // Uses both apps. It waits for the staff test, which deactivates every other staff account.
       name: 'shop',
-      testMatch: ['catalogue.spec.ts', 'ordering.spec.ts', 'fulfilment.spec.ts'],
+      testMatch: ['catalogue.spec.ts', 'ordering.spec.ts', 'fulfilment.spec.ts', 'plans.spec.ts'],
       dependencies: ['admin'],
       use: { baseURL: adminUrl, viewport: desktop },
     },

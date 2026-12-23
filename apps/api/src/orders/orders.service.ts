@@ -28,6 +28,7 @@ import { PAYMENT_GATEWAY, type PaymentGateway } from '../payments/gateway.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { lockCustomer, lockProducts, lockZone } from './capacity.js';
 import { addEvent, cancelOrder, replaceOrder } from './order-changes.js';
+import { toOrderAddress } from './order-address.js';
 import { orderInclude, toOrder } from './order-view.js';
 import { newNumber } from './numbers.js';
 import { findOpenSlot } from './open-slot.js';
@@ -127,7 +128,6 @@ export class OrdersService {
       this.checkQuote(quote, input.expectedTotalPaise);
 
       const { subtotalPaise, deliveryFeePaise, totalPaise } = quote;
-      const { recipientName, line1, line2, landmark, city, pincode, deliveryNotes } = address;
       const { id } = await tx.customerOrder.create({
         data: {
           number: newNumber('FF'),
@@ -139,16 +139,7 @@ export class OrdersService {
           startMinute: slot.startMinute,
           endMinute: slot.endMinute,
           cutoffAt: slotCutoff(slot, input.date),
-          address: {
-            recipientName,
-            phone: address.phone,
-            line1,
-            line2,
-            landmark,
-            city,
-            pincode,
-            deliveryNotes,
-          },
+          address: toOrderAddress(address),
           subtotalPaise,
           deliveryFeePaise,
           totalPaise,

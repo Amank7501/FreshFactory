@@ -3,19 +3,23 @@ import {
   formatInstant,
   formatMinutes,
   formatPaise,
+  formatQuantity,
   listOf,
   orderStatusLabels,
   productStatusLabels,
   staffRoleLabels,
   staffRoleSchema,
+  subscriptionStatusLabels,
   ticketStatusLabels,
   type AuditEvent,
   type OrderStatus,
   type ProductStatus,
+  type SubscriptionStatus,
   type TicketStatus,
 } from '@freshfactory/contracts';
 import { apiGet, Button, LoadError, Loading } from '@freshfactory/ui';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { weekdayNames } from '../weekdays.js';
 
 const actionLabels: Record<string, string> = {
@@ -53,6 +57,17 @@ const actionLabels: Record<string, string> = {
   'ticket.updated': 'Changed ticket',
   'ticket.solved': 'Solved ticket',
   'support.settings_updated': 'Changed',
+  'plan.paused': 'Paused plan',
+  'plan.cancelled': 'Cancelled plan',
+  'plan.date_skipped': 'Skipped one date of plan',
+  'plan.date_changed': 'Brought back one date of plan',
+  'subscription.settings_updated': 'Changed',
+  'balance.adjusted': 'Corrected the balance of',
+  'balance.return_requested': 'Asked to return balance money to',
+  'balance.return_approved': 'Approved returning balance money to',
+  'balance.return_declined': 'Declined returning balance money to',
+  'supply.confirmed': 'Confirmed supply for',
+  'product.milk_changed': 'Changed the milk figure of',
 };
 const fieldLabels: Record<string, string> = {
   role: 'Role',
@@ -97,11 +112,28 @@ const fieldLabels: Record<string, string> = {
   maxPhotos: 'Photos per ticket',
   maxPhotoMb: 'Largest photo in MB',
   photoRetentionDays: 'Days to keep photos',
+  planStatus: 'Status',
+  date: 'Date',
+  transferPaise: 'By bank transfer',
+  minTopUpPaise: 'Smallest amount to add',
+  maxTopUpPaise: 'Largest amount to add',
+  maxBalancePaise: 'Largest balance',
+  lowBalanceDeliveries: 'Low balance message',
+  maxMissed: 'Missed deliveries before a pause',
+  maxPauseDays: 'Longest pause in days',
+  bufferPercent: 'Milk buffer percent',
+  milkMlPerMeasure: 'Milk in ml',
+  milkMl: 'Milk',
+  version: 'Version',
 };
 
 function show(key: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return 'none';
   if (key.endsWith('Paise')) return formatPaise(Number(value));
+  if (key === 'milkMl') return formatQuantity(Number(value), 'ML');
+  if (key === 'planStatus') {
+    return subscriptionStatusLabels[value as SubscriptionStatus] ?? String(value);
+  }
   if (key === 'startsAt') return formatInstant(String(value));
   if (key.endsWith('Minute')) return formatMinutes(Number(value));
   if (key === 'weekdays') return (value as number[]).map((day) => weekdayNames[day]).join(', ');
@@ -163,7 +195,17 @@ export function AuditPage() {
               <p>
                 <span className="font-medium">{event.actorName ?? 'Server command'}</span>
                 {': '}
-                {actionLabels[event.action] ?? event.action} {event.entityLabel}
+                {actionLabels[event.action] ?? event.action}{' '}
+                {event.entityType === 'customer' ? (
+                  <Link
+                    to={`/customers/${event.entityId}`}
+                    className="font-semibold text-primary underline"
+                  >
+                    a customer
+                  </Link>
+                ) : (
+                  event.entityLabel
+                )}
               </p>
               {changesIn(event).map((change) => (
                 <p key={change} className="text-muted-foreground">

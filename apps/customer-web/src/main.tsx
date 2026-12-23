@@ -8,6 +8,7 @@ import './index.css';
 import { Layout } from './layout.js';
 import { AccountPage } from './pages/account.js';
 import { AddressesPage } from './pages/addresses.js';
+import { BalancePage } from './pages/balance.js';
 import { CartPage } from './pages/cart.js';
 import { CheckoutPage } from './pages/checkout.js';
 import { DeliveryTimesPage } from './pages/delivery-times.js';
@@ -18,6 +19,9 @@ import { MessagesPage } from './pages/messages.js';
 import { NotFoundPage } from './pages/not-found.js';
 import { OrderPage } from './pages/order.js';
 import { OrdersPage } from './pages/orders.js';
+import { NewPlanPage } from './pages/new-plan.js';
+import { PlanPage } from './pages/plan.js';
+import { PlansPage } from './pages/plans.js';
 import { ProductPage } from './pages/product.js';
 import { ReportPage } from './pages/report.js';
 import { SupportPage } from './pages/support.js';
@@ -51,6 +55,10 @@ const router = createBrowserRouter([
           { path: '/orders', element: <OrdersPage /> },
           { path: '/orders/:id', element: <OrderPage /> },
           { path: '/orders/:id/report', element: <ReportPage /> },
+          { path: '/products/:slug/subscribe', element: <NewPlanPage /> },
+          { path: '/plans', element: <PlansPage /> },
+          { path: '/plans/:id', element: <PlanPage /> },
+          { path: '/balance', element: <BalancePage /> },
           { path: '/support', element: <SupportPage /> },
           { path: '/support/:id', element: <TicketPage /> },
           { path: '/messages', element: <MessagesPage /> },
