@@ -9,14 +9,32 @@ const web = (name: string, url: string) => ({
   env: { WEB_PORT: new URL(url).port, API_URL: apiUrl },
 });
 
+const phone = { width: 390, height: 844 };
+const desktop = { width: 1280, height: 800 };
+
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   use: { trace: 'retain-on-failure' },
   projects: [
-    { name: 'customer', use: { baseURL: customerUrl, viewport: { width: 390, height: 844 } } },
-    { name: 'admin', use: { baseURL: adminUrl, viewport: { width: 1280, height: 800 } } },
+    {
+      name: 'customer',
+      testMatch: ['customer.spec.ts', 'status.spec.ts'],
+      use: { baseURL: customerUrl, viewport: phone },
+    },
+    {
+      name: 'admin',
+      testMatch: ['staff.spec.ts', 'status.spec.ts'],
+      use: { baseURL: adminUrl, viewport: desktop },
+    },
+    {
+      // Uses both apps. It waits for the staff test, which deactivates every other staff account.
+      name: 'catalogue',
+      testMatch: 'catalogue.spec.ts',
+      dependencies: ['admin'],
+      use: { baseURL: adminUrl, viewport: desktop },
+    },
   ],
   webServer: [
     {

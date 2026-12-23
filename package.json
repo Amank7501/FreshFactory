@@ -23,11 +23,13 @@
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @freshfactory/api db:generate",
     "db:migrate": "pnpm --filter @freshfactory/api db:migrate",
-    "db:seed": "pnpm --filter @freshfactory/api db:seed"
+    "db:seed": "pnpm --filter @freshfactory/api db:seed",
+    "db:sample": "pnpm --filter @freshfactory/api db:sample"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@freshfactory/config": "workspace:*",
+    "@freshfactory/contracts": "workspace:*",
     "@playwright/test": "^1.66.1",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",

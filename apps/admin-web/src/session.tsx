@@ -42,8 +42,8 @@ export function useSignOut() {
   return async () => {
     await apiSend('POST', '/auth/staff/sign-out');
     await navigate('/login', { replace: true });
-    // Removes this person's data from memory before anyone else signs in.
-    queryClient.clear();
     queryClient.setQueryData(meKey, null);
+    // Removes this person's data from memory before anyone else signs in.
+    queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== meKey[0] });
   };
 }

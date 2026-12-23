@@ -20,10 +20,12 @@ async function call(method: string, path: string, body?: unknown, signal?: Abort
     response = await fetch(`/api/v1${path}`, {
       method,
       signal,
-      ...(method !== 'GET' && {
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body ?? {}),
-      }),
+      ...(body instanceof FormData
+        ? { body }
+        : method !== 'GET' && {
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body ?? {}),
+          }),
     });
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -50,7 +52,7 @@ export async function apiGet<T extends z.ZodType>(
 }
 
 export async function apiSend(
-  method: 'POST' | 'PATCH' | 'DELETE',
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<unknown> {

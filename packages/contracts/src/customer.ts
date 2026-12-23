@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { nameSchema, phoneSchema } from './common.js';
+import { pincodeSchema } from './delivery.js';
 
 export const customerSchema = z.object({
   id: z.string(),
@@ -31,10 +32,7 @@ export const addressInputSchema = z.object({
   line2: optionalText(200),
   landmark: optionalText(200),
   city: z.string().trim().min(1, 'Enter the city.').max(100),
-  pincode: z
-    .string()
-    .trim()
-    .regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode.'),
+  pincode: pincodeSchema,
   deliveryNotes: optionalText(300),
   isDefault: z.boolean().default(false),
 });

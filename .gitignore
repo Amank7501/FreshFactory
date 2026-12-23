@@ -9,6 +9,9 @@ coverage/
 .env.*
 !.env.example
 
+# Uploaded product photos
+apps/api/media/
+
 # Generated
 apps/api/src/generated/
 test-results/

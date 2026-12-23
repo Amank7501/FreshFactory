@@ -9,8 +9,8 @@ export function HomePage() {
       <h1 className="text-2xl font-bold">Hello, {staff.name}</h1>
       <p className="mt-2 mb-10 text-muted-foreground">
         {hasPermission(staff.role, 'staff.manage')
-          ? 'Invite your team from the Staff page. Orders and deliveries will appear here later.'
-          : 'Your account is ready. Your work will appear here once ordering opens.'}
+          ? 'Set up products and delivery areas, and invite your team from the Staff page.'
+          : 'Your account is ready. Use the menu above for what your role can open.'}
       </p>
       <div className="max-w-lg">
         <SystemStatus />

@@ -271,3 +271,163 @@ model ActionLimit {
   @@index([windowStartedAt])
   @@map("action_limit")
 }
+
+// ---- Catalogue. Products and packs are hidden, never deleted, because orders will refer to them. ----
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  HIDDEN
+
+  @@map("product_status")
+}
+
+enum ProductUnit {
+  ML
+  G
+  PIECE
+
+  @@map("product_unit")
+}
+
+model Category {
+  id        String  @id @default(uuid())
+  name      String  @unique
+  sortOrder Int     @default(0) @map("sort_order")
+  active    Boolean @default(true)
+
+  products Product[]
+
+  @@map("category")
+}
+
+model Product {
+  id          String        @id @default(uuid())
+  categoryId  String        @map("category_id")
+  category    Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name        String
+  slug        String        @unique
+  description String
+  ingredients String
+  storage     String
+  shelfLife   String        @map("shelf_life")
+  unit        ProductUnit
+  status      ProductStatus @default(DRAFT)
+  /// Counted in the product's unit across all pack sizes. Null means no limit.
+  dailyLimit  Int?          @map("daily_limit")
+  sortOrder   Int           @default(0) @map("sort_order")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  variants   ProductVariant[]
+  images     ProductImage[]
+  dateLimits ProductDailyLimit[]
+
+  @@index([categoryId])
+  @@map("product")
+}
+
+model ProductVariant {
+  id        String  @id @default(uuid())
+  productId String  @map("product_id")
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  size      Int
+  sku       String  @unique
+  active    Boolean @default(true)
+
+  prices VariantPrice[]
+
+  @@unique([productId, size])
+  @@map("product_variant")
+}
+
+/// The price in force is the one with the latest start time that has passed.
+model VariantPrice {
+  id         String         @id @default(uuid())
+  variantId  String         @map("variant_id")
+  variant    ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  pricePaise Int            @map("price_paise")
+  startsAt   DateTime       @map("starts_at") @db.Timestamptz(3)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([variantId, startsAt])
+  @@map("variant_price")
+}
+
+model ProductDailyLimit {
+  productId String   @map("product_id")
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  limit     Int
+
+  @@id([productId, date])
+  @@map("product_daily_limit")
+}
+
+model ProductImage {
+  id        String   @id @default(uuid())
+  productId String   @map("product_id")
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  fileKey   String   @unique @map("file_key")
+  alt       String
+  width     Int
+  height    Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([productId])
+  @@map("product_image")
+}
+
+// ---- Delivery areas and slots ----
+
+model DeliveryZone {
+  id     String  @id @default(uuid())
+  name   String  @unique
+  active Boolean @default(true)
+
+  pincodes ZonePincode[]
+  slots    DeliverySlot[]
+
+  @@map("delivery_zone")
+}
+
+/// The pincode is the key, so it can belong to only one area.
+model ZonePincode {
+  pincode String       @id
+  zoneId  String       @map("zone_id")
+  zone    DeliveryZone @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+
+  @@index([zoneId])
+  @@map("zone_pincode")
+}
+
+/// Times are minutes from midnight in India. Weekdays run from 0 (Sunday) to 6.
+model DeliverySlot {
+  id               String       @id @default(uuid())
+  zoneId           String       @map("zone_id")
+  zone             DeliveryZone @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  name             String
+  startMinute      Int          @map("start_minute")
+  endMinute        Int          @map("end_minute")
+  weekdays         Int[]
+  capacity         Int
+  cutoffDaysBefore Int          @map("cutoff_days_before")
+  cutoffMinute     Int          @map("cutoff_minute")
+  active           Boolean      @default(true)
+
+  exceptions SlotException[]
+
+  @@unique([zoneId, name])
+  @@map("delivery_slot")
+}
+
+model SlotException {
+  slotId   String       @map("slot_id")
+  slot     DeliverySlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  date     DateTime     @db.Date
+  closed   Boolean
+  capacity Int?
+
+  @@id([slotId, date])
+  @@map("slot_exception")
+}

@@ -42,13 +42,15 @@ pnpm staff invite-owner you@example.com
 
 If someone loses both their phone and backup codes and no other Owner/Admin can help, run `pnpm staff reset-2fa them@example.com`.
 
+### Products and delivery areas
+
+Add your own in the admin app, or run `pnpm db:sample` for an example product and an area with pincode 560100. It adds nothing if products or areas already exist.
+
+Uploaded photos are kept in `apps/api/media`, which Git ignores. Set `MEDIA_DIR` to use another folder.
+
 ### Google login
 
-Google login stays hidden until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in `apps/api/.env`. Create a free OAuth client of type "Web application" in Google Cloud and register this redirect address:
-
-```text
-http://localhost:5180/api/v1/auth/customer/callback/google
-```
+Optional, and hidden until its keys are set. Follow [the Google login guide](docs/GOOGLE_LOGIN.md).
 
 ## Checks
 

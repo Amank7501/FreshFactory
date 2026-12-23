@@ -8,7 +8,7 @@ type Values = Record<string, unknown>;
 export function useForm<S extends z.ZodType>(
   schema: S,
   onValid: (values: z.output<S>) => Promise<void>,
-  prepare: (values: Values) => Values = (values) => values,
+  prepare: (values: Values, data: FormData) => Values | null = (values) => values,
 ) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -20,7 +20,9 @@ export function useForm<S extends z.ZodType>(
   ): void => {
     const next: Record<string, string> = {};
     let general: string | null = null;
-    for (const { path, message } of problems) {
+    for (const { path: fullPath, message } of problems) {
+      // A problem inside a list, such as pincodes.3, belongs to the list's own field.
+      const path = fullPath.split('.')[0] ?? '';
       if (path && form.elements.namedItem(path)) next[path] ??= message;
       else general ??= message;
     }
@@ -34,7 +36,8 @@ export function useForm<S extends z.ZodType>(
     event.preventDefault();
     if (isSubmitting) return;
     const form = event.currentTarget;
-    const result = schema.safeParse(prepare(Object.fromEntries(new FormData(form))));
+    const data = new FormData(form);
+    const result = schema.safeParse(prepare(Object.fromEntries(data), data));
     if (!result.success) {
       showProblems(
         form,

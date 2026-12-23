@@ -23,7 +23,8 @@ import {
   useForm,
 } from '@freshfactory/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
+import { DialogButtons } from '../dialog-buttons.js';
 import { meKey, useStaff } from '../session.js';
 
 const staffKey = ['staff', 'list'];
@@ -283,16 +284,5 @@ function ActionDialog({
         </DialogButtons>
       </form>
     </Dialog>
-  );
-}
-
-function DialogButtons({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  return (
-    <div className="flex justify-end gap-3">
-      <Button variant="outline" onClick={onClose}>
-        Cancel
-      </Button>
-      {children}
-    </div>
   );
 }

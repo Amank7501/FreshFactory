@@ -12,6 +12,11 @@ const publicRoutes = new Set([
   'GET /health/ready',
   'POST /staff-invitations/preview',
   'POST /staff-invitations/accept',
+  'GET /catalogue/products',
+  'GET /catalogue/products/some-slug',
+  'GET /serviceability',
+  'GET /delivery-options',
+  'GET /media/some-key',
 ]);
 
 beforeAll(async () => {
@@ -20,7 +25,7 @@ beforeAll(async () => {
   routes = Object.entries(body.paths as Record<string, object>).flatMap(([path, methods]) =>
     Object.keys(methods).map((method) => ({
       method: method.toUpperCase(),
-      path: path.replace('/api/v1', '').replace('{id}', 'some-id'),
+      path: path.replace('/api/v1', '').replace(/\{(\w+)\}/g, 'some-$1'),
     })),
   );
 });
@@ -67,12 +72,35 @@ it('a staff session opens no customer route', async () => {
   }
 });
 
-it.each(
-  staffRoles.filter((role): role is Exclude<StaffRole, 'OWNER_ADMIN'> => role !== 'OWNER_ADMIN'),
-)('%s can open only their own account', async (role) => {
-  const { browser } = await t.signInStaff(role);
-  const list = protectedRoutes().filter((r) => !isCustomerRoute(r.path));
-  const { 'GET /staff/me': own, ...others } = await statuses(browser, list);
-  expect(own).toBe(200);
-  for (const status of Object.values(others)) expect(status).toBe(403);
-});
+/** Everything beyond their own account that each role may open. Anything unlisted must be refused. */
+const viewCatalogueAndDelivery = [
+  'GET /admin/categories',
+  'GET /admin/products',
+  'GET /admin/products/some-id',
+  'GET /admin/zones',
+  'GET /admin/zones/some-id',
+  'GET /admin/delivery-settings',
+];
+const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
+  OPERATIONS_MANAGER: [
+    ...viewCatalogueAndDelivery,
+    'PUT /admin/products/some-id/daily-limit',
+    'PUT /admin/products/some-id/daily-limits/some-date',
+    'PUT /admin/slots/some-id/exceptions/some-date',
+    'DELETE /admin/slots/some-id/exceptions/some-date',
+  ],
+  SUPPORT: viewCatalogueAndDelivery,
+  QC_OPERATOR: [],
+  DELIVERY_PARTNER: [],
+};
+
+it.each(staffRoles.filter((role) => role !== 'OWNER_ADMIN'))(
+  '%s can open only what the role allows',
+  async (role) => {
+    const { browser } = await t.signInStaff(role);
+    const list = protectedRoutes().filter((r) => !isCustomerRoute(r.path));
+    const results = await statuses(browser, list);
+    const open = Object.keys(results).filter((route) => results[route] !== 403);
+    expect(open.sort()).toEqual(['GET /staff/me', ...allowed[role]].sort());
+  },
+);

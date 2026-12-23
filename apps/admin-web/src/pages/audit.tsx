@@ -1,12 +1,18 @@
 import {
   auditEventSchema,
+  formatInstant,
+  formatMinutes,
+  formatPaise,
   listOf,
+  productStatusLabels,
   staffRoleLabels,
   staffRoleSchema,
   type AuditEvent,
+  type ProductStatus,
 } from '@freshfactory/contracts';
 import { apiGet, Button, LoadError, Loading } from '@freshfactory/ui';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { weekdayNames } from '../weekdays.js';
 
 const actionLabels: Record<string, string> = {
   'staff.invited': 'Invited',
@@ -14,14 +20,65 @@ const actionLabels: Record<string, string> = {
   'staff.joined': 'Joined as staff:',
   'staff.updated': 'Changed',
   'staff.two_factor_reset': 'Reset 2FA of',
+  'category.created': 'Added category',
+  'category.updated': 'Changed category',
+  'product.created': 'Added product',
+  'product.updated': 'Changed product',
+  'product.status_changed': 'Changed status of',
+  'product.limit_changed': 'Changed daily limit of',
+  'product.date_limit_changed': 'Changed limit for',
+  'product.image_added': 'Added a photo to',
+  'product.image_removed': 'Removed a photo from',
+  'pack.created': 'Added pack',
+  'pack.updated': 'Changed pack',
+  'price.added': 'Set price of',
+  'price.cancelled': 'Cancelled future price of',
+  'zone.created': 'Added delivery area',
+  'zone.updated': 'Changed delivery area',
+  'slot.created': 'Added slot',
+  'slot.updated': 'Changed slot',
+  'slot.date_changed': 'Changed one date for',
+  'delivery.settings_updated': 'Changed',
 };
 const fieldLabels: Record<string, string> = {
   role: 'Role',
   active: 'Active',
   twoFactorEnabled: '2FA',
+  name: 'Name',
+  description: 'Description',
+  ingredients: 'Ingredients',
+  storage: 'Storage',
+  shelfLife: 'Shelf life',
+  sortOrder: 'Order',
+  categoryId: 'Category ID',
+  unit: 'Unit',
+  status: 'Status',
+  dailyLimit: 'Daily limit',
+  limit: 'Limit',
+  alt: 'Photo description',
+  size: 'Size',
+  sku: 'SKU',
+  pricePaise: 'Price',
+  startsAt: 'Starts',
+  pincodes: 'Pincodes',
+  startMinute: 'From',
+  endMinute: 'To',
+  weekdays: 'Days',
+  capacity: 'Capacity',
+  cutoffDaysBefore: 'Cutoff days before',
+  cutoffMinute: 'Cutoff time',
+  closed: 'Closed',
+  bookingWindowDays: 'Days shown',
 };
 
-function show(value: unknown): string {
+function show(key: string, value: unknown): string {
+  if (value === null || value === undefined || value === '') return 'none';
+  if (key === 'pricePaise') return formatPaise(Number(value));
+  if (key === 'startsAt') return formatInstant(String(value));
+  if (key.endsWith('Minute')) return formatMinutes(Number(value));
+  if (key === 'weekdays') return (value as number[]).map((day) => weekdayNames[day]).join(', ');
+  if (key === 'status') return productStatusLabels[value as ProductStatus] ?? String(value);
+  if (Array.isArray(value)) return value.join(', ') || 'none';
   const role = staffRoleSchema.safeParse(value);
   if (role.success) return staffRoleLabels[role.data];
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
@@ -30,12 +87,12 @@ function show(value: unknown): string {
 
 function changesIn({ before, after }: AuditEvent): string[] {
   return Object.entries(after ?? {})
-    .filter(([key, value]) => before?.[key] !== value)
+    .filter(([key, value]) => JSON.stringify(before?.[key]) !== JSON.stringify(value))
     .map(([key, value]) => {
       const label = fieldLabels[key] ?? key;
       return before
-        ? `${label}: ${show(before[key])} to ${show(value)}`
-        : `${label}: ${show(value)}`;
+        ? `${label}: ${show(key, before[key])} to ${show(key, value)}`
+        : `${label}: ${show(key, value)}`;
     });
 }
 
@@ -60,7 +117,7 @@ export function AuditPage() {
     <>
       <h1 className="text-2xl font-bold">Audit log</h1>
       <p className="mt-2 text-muted-foreground">
-        Staff changes, newest first. Entries cannot be edited.
+        Changes made by staff, newest first. Entries cannot be edited.
       </p>
       {items.length === 0 && <p className="mt-6">Nothing recorded yet.</p>}
       <ol className="mt-6 divide-y divide-border border-y border-border">

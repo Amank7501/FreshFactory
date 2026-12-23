@@ -19,14 +19,33 @@ export const staffRoleLabels: Record<StaffRole, string> = {
   SUPPORT: 'Support',
 };
 
-export type Permission = 'staff.manage' | 'audit.view' | 'customer.view';
+export const permissions = [
+  'staff.manage',
+  'audit.view',
+  'customer.view',
+  'catalogue.view',
+  'catalogue.manage',
+  /** Daily product limits. */
+  'catalogue.limits',
+  'delivery.view',
+  'delivery.manage',
+  /** Closing a slot or changing its capacity for one date. */
+  'delivery.exceptions',
+] as const;
+export type Permission = (typeof permissions)[number];
 
 const permissionsByRole: Record<StaffRole, readonly Permission[]> = {
-  OWNER_ADMIN: ['staff.manage', 'audit.view', 'customer.view'],
-  OPERATIONS_MANAGER: ['customer.view'],
+  OWNER_ADMIN: permissions,
+  OPERATIONS_MANAGER: [
+    'customer.view',
+    'catalogue.view',
+    'catalogue.limits',
+    'delivery.view',
+    'delivery.exceptions',
+  ],
   QC_OPERATOR: [],
   DELIVERY_PARTNER: [],
-  SUPPORT: ['customer.view'],
+  SUPPORT: ['customer.view', 'catalogue.view', 'delivery.view'],
 };
 
 /** The API enforces this. The admin app only uses it to hide what a person cannot open. */

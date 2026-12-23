@@ -20,6 +20,7 @@ const envSchema = z
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
     SMTP_URL: z.url({ protocol: /^smtps?$/, error: 'must be an SMTP URL' }),
     EMAIL_FROM: z.string().min(3),
+    MEDIA_DIR: z.string().min(1).default('media'),
     GOOGLE_CLIENT_ID: optionalText,
     GOOGLE_CLIENT_SECRET: optionalText,
     CUSTOMER_SESSION_DAYS: count(30),

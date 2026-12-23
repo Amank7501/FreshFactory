@@ -36,4 +36,13 @@ Admin app ────┘
 
 Set `TRUST_PROXY_HOPS` to the real number of proxies on a server. Login limits use the caller's address, and a wrong value would let callers fake it or make everyone share one limit.
 
+## Products and delivery
+
+- **Shared slot rules.** `slotProblem` in `packages/contracts/src/delivery.ts` decides whether a slot can be booked and why not. Checkout must use the same function.
+- **Prices are a history.** A price has a start time, and the latest one that has started applies. Only future prices can be cancelled.
+- **Changes to one product or area run one at a time.** The service locks its row, and the audit record is saved in the same transaction.
+- **Uploaded photos are rebuilt** as WebP, which removes hidden data such as location. File names are made by the server.
+- Photos go through one `FileStorage`, so online storage can replace the local folder.
+- Dates and cutoffs use India time (`business-time.ts`), whatever the server's or browser's time zone.
+
 Planned additions: background jobs and the delivery app.

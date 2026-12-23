@@ -6,6 +6,7 @@ if (existsSync('.env')) process.loadEnvFile('.env');
 const settings = [
   { key: 'timezone', value: 'Asia/Kolkata', description: 'Business timezone for dates and slots' },
   { key: 'currency', value: 'INR', description: 'Currency code; amounts are stored in paise' },
+  { key: 'booking_window_days', value: 7, description: 'How many days ahead customers can see' },
 ];
 
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });

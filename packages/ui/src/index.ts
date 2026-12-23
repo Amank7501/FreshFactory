@@ -1,4 +1,4 @@
-export { Button } from './components/button.js';
+export { Button, buttonVariants } from './components/button.js';
 export { Dialog } from './components/dialog.js';
 export { CheckboxField, SelectField, TextAreaField, TextField } from './components/field.js';
 export { Notice } from './components/notice.js';

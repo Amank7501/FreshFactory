@@ -22,6 +22,7 @@ it('can run twice without duplicating or overwriting settings', async () => {
   seed();
   const { rows } = await client.query('SELECT key, value FROM app_setting ORDER BY key');
   expect(rows).toEqual([
+    { key: 'booking_window_days', value: 7 },
     { key: 'currency', value: 'USD' },
     { key: 'timezone', value: 'Asia/Kolkata' },
   ]);

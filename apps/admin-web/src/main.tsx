@@ -8,10 +8,14 @@ import './index.css';
 import { PlainLayout, StaffLayout } from './layout.js';
 import { AcceptInvitationPage } from './pages/accept-invitation.js';
 import { AuditPage } from './pages/audit.js';
+import { DeliveryAreaPage, NewDeliveryAreaPage } from './pages/delivery-area.js';
+import { DeliveryPage } from './pages/delivery.js';
 import { HomePage } from './pages/home.js';
 import { LoginPage } from './pages/login.js';
 import { NotFoundPage } from './pages/not-found.js';
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/password-reset.js';
+import { NewProductPage, ProductPage } from './pages/product.js';
+import { ProductsPage } from './pages/products.js';
 import { SetupTwoFactorPage } from './pages/setup-two-factor.js';
 import { StaffPage } from './pages/staff.js';
 import { RequirePermission, RequireStaff } from './session.js';
@@ -43,6 +47,28 @@ const router = createBrowserRouter([
           {
             element: <RequirePermission permission="staff.manage" />,
             children: [{ path: '/staff', element: <StaffPage /> }],
+          },
+          {
+            element: <RequirePermission permission="catalogue.view" />,
+            children: [
+              { path: '/products', element: <ProductsPage /> },
+              { path: '/products/:id', element: <ProductPage /> },
+            ],
+          },
+          {
+            element: <RequirePermission permission="catalogue.manage" />,
+            children: [{ path: '/products/new', element: <NewProductPage /> }],
+          },
+          {
+            element: <RequirePermission permission="delivery.view" />,
+            children: [
+              { path: '/delivery', element: <DeliveryPage /> },
+              { path: '/delivery/:id', element: <DeliveryAreaPage /> },
+            ],
+          },
+          {
+            element: <RequirePermission permission="delivery.manage" />,
+            children: [{ path: '/delivery/new', element: <NewDeliveryAreaPage /> }],
           },
           {
             element: <RequirePermission permission="audit.view" />,

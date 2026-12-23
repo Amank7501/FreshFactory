@@ -22,9 +22,10 @@ export function AccountPage() {
     try {
       await apiSend('POST', `/auth/customer/${path}`);
       await navigate('/', { replace: true });
-      // Removes this person's data from memory before anyone else signs in.
-      queryClient.clear();
       queryClient.setQueryData(meKey, null);
+      // Removes this person's data from memory before anyone else signs in. The entry above stays,
+      // because removing it would leave the menu showing the signed-in links.
+      queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== meKey[0] });
     } catch (error) {
       setSignOutError(messageOf(error));
     }

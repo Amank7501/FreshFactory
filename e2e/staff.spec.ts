@@ -1,15 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import type { Page } from '@playwright/test';
-import { TOTP } from 'otpauth';
 import pg from 'pg';
 import { apiEnv, databaseUrl } from './environment.js';
+import { enterPassword, joinStaff } from './staff-login.js';
 import { expect, readEmail, test, uniqueEmail } from './support.js';
-
-const password = 'correct horse battery';
-
-test.beforeEach(() => {
-  test.skip(test.info().project.name !== 'admin', 'Admin app only');
-});
 
 /** Uses the server command, as on a new installation where nobody can sign in yet. */
 async function inviteFirstOwner(email: string) {
@@ -22,42 +15,14 @@ async function inviteFirstOwner(email: string) {
   });
 }
 
-async function joinFromEmail(page: Page, email: string, name: string) {
-  const link = /http\S+#token=\S+/.exec(await readEmail(email))![0];
-  await page.goto(link);
-  await page.getByLabel('Your name').fill(name);
-  expect(page.url()).not.toContain('token');
-  await page.getByLabel('Password').fill('short');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByText('Use at least 12 characters.')).toBeVisible();
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Create account' }).click();
-
-  await enterPassword(page, email);
-  await expect(page).toHaveURL(/setup-2fa/);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  const totp = new TOTP({ secret: (await page.locator('code').textContent())!.trim() });
-  await page.getByLabel('Code shown in the app').fill(totp.generate());
-  await page.getByRole('button', { name: 'Turn on' }).click();
-  await expect(page.getByRole('listitem')).toHaveCount(10);
-  await page.getByRole('button', { name: 'I have saved them' }).click();
-  await expect(page.getByRole('heading', { name: `Hello, ${name}` })).toBeVisible();
-  return totp;
-}
-
-async function enterPassword(page: Page, email: string) {
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-}
+const linkFromEmail = async (email: string) => /http\S+#token=\S+/.exec(await readEmail(email))![0];
 
 test('owner joins, invites staff, and deactivates them', async ({ page, browser }) => {
   test.setTimeout(60_000);
   const ownerEmail = uniqueEmail('owner');
   const supportEmail = uniqueEmail('support');
   await inviteFirstOwner(ownerEmail);
-  const ownerTotp = await joinFromEmail(page, ownerEmail, 'Meera');
+  const ownerTotp = await joinStaff(page, await linkFromEmail(ownerEmail), ownerEmail, 'Meera');
 
   await page.getByRole('link', { name: 'Staff', exact: true }).click();
   await page.getByRole('button', { name: 'Invite staff' }).click();
@@ -71,7 +36,7 @@ test('owner joins, invites staff, and deactivates them', async ({ page, browser 
     extraHTTPHeaders: { 'x-forwarded-for': '10.9.8.7' },
   });
   const supportPage = await supportContext.newPage();
-  await joinFromEmail(supportPage, supportEmail, 'Ravi');
+  await joinStaff(supportPage, await linkFromEmail(supportEmail), supportEmail, 'Ravi');
   await expect(supportPage.getByRole('link', { name: 'Staff', exact: true })).toHaveCount(0);
   await supportPage.goto('/staff');
   await expect(supportPage.getByText('Your role does not allow this page.')).toBeVisible();

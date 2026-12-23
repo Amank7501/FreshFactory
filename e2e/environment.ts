@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 /** Settings for the API that browser tests start. It has its own database and ports. */
 export const apiPort = 4110;
 export const customerUrl = 'http://localhost:5190';
@@ -17,6 +20,7 @@ export const apiEnv = {
   AUTH_SECRET: 'browser-tests-only-secret-0123456789',
   // Lets each test act as a different network address, so login limits do not mix.
   TRUST_PROXY_HOPS: '1',
+  MEDIA_DIR: join(tmpdir(), 'freshfactory-e2e-media'),
   SMTP_URL: 'smtp://localhost:1025',
   EMAIL_FROM: 'FreshFactory <no-reply@freshfactory.localhost>',
 };

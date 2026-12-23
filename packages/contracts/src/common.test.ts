@@ -25,5 +25,10 @@ it('gives each permission only to the agreed roles', () => {
     staffRoles.filter((role) => hasPermission(role, p));
   expect(rolesWith('staff.manage')).toEqual(['OWNER_ADMIN']);
   expect(rolesWith('audit.view')).toEqual(['OWNER_ADMIN']);
+  expect(rolesWith('catalogue.manage')).toEqual(['OWNER_ADMIN']);
+  expect(rolesWith('delivery.manage')).toEqual(['OWNER_ADMIN']);
+  expect(rolesWith('catalogue.limits')).toEqual(['OWNER_ADMIN', 'OPERATIONS_MANAGER']);
+  expect(rolesWith('delivery.exceptions')).toEqual(['OWNER_ADMIN', 'OPERATIONS_MANAGER']);
+  expect(rolesWith('catalogue.view')).toEqual(['OWNER_ADMIN', 'OPERATIONS_MANAGER', 'SUPPORT']);
   expect(rolesWith('customer.view')).toEqual(['OWNER_ADMIN', 'OPERATIONS_MANAGER', 'SUPPORT']);
 });

@@ -1,9 +1,5 @@
 import { expect, readEmail, test, uniqueEmail } from './support.js';
 
-test.beforeEach(() => {
-  test.skip(test.info().project.name !== 'customer', 'Customer app only');
-});
-
 test('customer signs in by email code and saves an address', async ({ page }) => {
   const email = uniqueEmail('asha');
   await page.goto('/addresses');

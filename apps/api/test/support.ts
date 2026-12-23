@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { StaffRole } from '@freshfactory/contracts';
 import { TOTP, URI } from 'otpauth';
 import request, { type Response } from 'supertest';
+import { Clock } from '../src/common/clock.js';
 import { parseEnv } from '../src/config/env.js';
 import { createApp } from '../src/create-app.js';
 import { PrismaService } from '../src/database/prisma.service.js';
@@ -20,6 +23,7 @@ export const testEnv = {
   DATABASE_URL: TEST_DATABASE_URL,
   CUSTOMER_APP_URL: CUSTOMER_APP,
   ADMIN_APP_URL: ADMIN_APP,
+  MEDIA_DIR: join(tmpdir(), 'freshfactory-test-media'),
   AUTH_SECRET: 'test-only-secret-that-is-long-enough',
   SMTP_URL: 'smtp://localhost:1',
   EMAIL_FROM: 'test@example.com',
@@ -40,8 +44,17 @@ export class Browser {
     public origin: string,
   ) {}
 
+  async upload(path: string, file: Buffer, alt: string): Promise<Response> {
+    return request(this.app.getHttpServer())
+      .post(`/api/v1${path}`)
+      .set('origin', this.origin)
+      .set('cookie', this.cookieHeader())
+      .field('alt', alt)
+      .attach('file', file, '../../evil.html');
+  }
+
   async send(method: string, path: string, body?: object): Promise<Response> {
-    const verb = method.toLowerCase() as 'get' | 'post' | 'patch' | 'delete';
+    const verb = method.toLowerCase() as 'get' | 'post' | 'patch' | 'put' | 'delete';
     const client = request(this.app.getHttpServer());
     const response = await client[verb](`/api/v1${path}`)
       .set('origin', this.origin)
@@ -60,6 +73,7 @@ export class Browser {
 
   get = (path: string) => this.send('GET', path);
   post = (path: string, body: object = {}) => this.send('POST', path, body);
+  put = (path: string, body: object) => this.send('PUT', path, body);
   patch = (path: string, body: object) => this.send('PATCH', path, body);
   delete = (path: string) => this.send('DELETE', path);
 
@@ -82,6 +96,12 @@ export async function startTestApp(env: Record<string, string> = {}) {
   });
   await app.init();
   const prisma = app.get(PrismaService);
+
+  /** Moves the business clock. Login sessions keep using real time. */
+  const setTime = (now: string | null) => {
+    const clock = app.get(Clock);
+    clock.now = () => (now ? new Date(now) : new Date());
+  };
 
   const lastEmail = (to: string) => {
     const email = inbox.findLast((e) => e.to === to);
@@ -138,6 +158,7 @@ export async function startTestApp(env: Record<string, string> = {}) {
     app,
     prisma,
     inbox,
+    setTime,
     lastEmail,
     customerBrowser,
     staffBrowser,

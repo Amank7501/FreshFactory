@@ -4,6 +4,7 @@ import {
   apiSend,
   Button,
   CheckboxField,
+  cn,
   Dialog,
   LoadError,
   Loading,
@@ -15,6 +16,7 @@ import {
 } from '@freshfactory/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useServed } from '../delivery-place.js';
 import { useCustomer } from '../session.js';
 
 const addressesKey = ['addresses'];
@@ -72,6 +74,7 @@ export function AddressesPage() {
                 {address.pincode}
               </p>
               <p className="text-muted-foreground">{address.phone}</p>
+              <ServedLabel pincode={address.pincode} />
               <div className="mt-2 flex gap-5">
                 <Button
                   variant="ghost"
@@ -96,6 +99,16 @@ export function AddressesPage() {
       )}
       {deleting && <DeleteDialog address={deleting} onClose={() => setDeleting(null)} />}
     </>
+  );
+}
+
+function ServedLabel({ pincode }: { pincode: string }) {
+  const { data } = useServed(pincode);
+  if (!data) return null;
+  return (
+    <p className={cn('mt-1 text-sm font-medium', data.served ? 'text-primary' : 'text-warning')}>
+      {data.served ? 'We deliver here' : 'We do not deliver here yet'}
+    </p>
   );
 }
 
