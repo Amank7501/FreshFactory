@@ -21,6 +21,10 @@ const envSchema = z
     SMTP_URL: z.url({ protocol: /^smtps?$/, error: 'must be an SMTP URL' }),
     EMAIL_FROM: z.string().min(3),
     MEDIA_DIR: z.string().min(1).default('media'),
+    PAYMENT_PROVIDER: z.enum(['none', 'test', 'razorpay']).default('none'),
+    RAZORPAY_KEY_ID: optionalText,
+    RAZORPAY_KEY_SECRET: optionalText,
+    RAZORPAY_WEBHOOK_SECRET: optionalText,
     GOOGLE_CLIENT_ID: optionalText,
     GOOGLE_CLIENT_SECRET: optionalText,
     CUSTOMER_SESSION_DAYS: count(30),
@@ -38,7 +42,31 @@ const envSchema = z
         message: 'set both Google settings or neither',
       });
     }
-    if (env.NODE_ENV !== 'production') return;
+    const isProduction = env.NODE_ENV === 'production';
+    if (env.PAYMENT_PROVIDER === 'razorpay') {
+      // Without provider messages, a server would learn of some payments only much later.
+      const needed = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET'] as const;
+      for (const key of isProduction ? [...needed, 'RAZORPAY_WEBHOOK_SECRET' as const] : needed) {
+        if (!env[key]) {
+          ctx.addIssue({ code: 'custom', path: [key], message: 'is needed for Razorpay' });
+        }
+      }
+      if (!isProduction && env.RAZORPAY_KEY_ID?.startsWith('rzp_live')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['RAZORPAY_KEY_ID'],
+          message: 'must be a test key outside production, because live keys move real money',
+        });
+      }
+    }
+    if (!isProduction) return;
+    if (env.PAYMENT_PROVIDER === 'test') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMENT_PROVIDER'],
+        message: 'cannot be "test" in production',
+      });
+    }
     if (env.AUTH_SECRET.startsWith('development-only')) {
       ctx.addIssue({ code: 'custom', path: ['AUTH_SECRET'], message: 'needs a real secret' });
     }

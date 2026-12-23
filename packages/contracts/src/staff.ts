@@ -31,6 +31,10 @@ export const permissions = [
   'delivery.manage',
   /** Closing a slot or changing its capacity for one date. */
   'delivery.exceptions',
+  'orders.view',
+  /** Cancelling an order and returning the money. */
+  'orders.cancel',
+  'orders.settings',
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -42,10 +46,11 @@ const permissionsByRole: Record<StaffRole, readonly Permission[]> = {
     'catalogue.limits',
     'delivery.view',
     'delivery.exceptions',
+    'orders.view',
   ],
   QC_OPERATOR: [],
   DELIVERY_PARTNER: [],
-  SUPPORT: ['customer.view', 'catalogue.view', 'delivery.view'],
+  SUPPORT: ['customer.view', 'catalogue.view', 'delivery.view', 'orders.view'],
 };
 
 /** The API enforces this. The admin app only uses it to hide what a person cannot open. */

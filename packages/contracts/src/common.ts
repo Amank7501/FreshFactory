@@ -21,6 +21,8 @@ export const nameSchema = z
 
 export const publicConfigSchema = z.object({
   googleLogin: z.boolean(),
+  /** False until a payment provider is set up. */
+  ordering: z.boolean(),
   termsVersion: z.string(),
 });
 export type PublicConfig = z.infer<typeof publicConfigSchema>;

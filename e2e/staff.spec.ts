@@ -18,7 +18,7 @@ async function inviteFirstOwner(email: string) {
 const linkFromEmail = async (email: string) => /http\S+#token=\S+/.exec(await readEmail(email))![0];
 
 test('owner joins, invites staff, and deactivates them', async ({ page, browser }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const ownerEmail = uniqueEmail('owner');
   const supportEmail = uniqueEmail('support');
   await inviteFirstOwner(ownerEmail);

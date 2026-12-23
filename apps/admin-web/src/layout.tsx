@@ -21,6 +21,11 @@ export function StaffLayout() {
           FreshFactory Operations
         </Link>
         <nav aria-label="Main" className="flex gap-2">
+          {hasPermission(staff.role, 'orders.view') && (
+            <NavLink to="/orders" className={navClass}>
+              Orders
+            </NavLink>
+          )}
           {hasPermission(staff.role, 'catalogue.view') && (
             <NavLink to="/products" className={navClass}>
               Products

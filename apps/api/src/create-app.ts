@@ -10,6 +10,8 @@ import type { EmailSender } from './email/email-sender.js';
 export async function createApp(env: Env, email?: EmailSender): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.register(env, email), {
     logger: createNestLogger(env),
+    // Payment messages are signed over their exact bytes.
+    rawBody: true,
   });
   app.disable('x-powered-by');
   app.set('trust proxy', env.TRUST_PROXY_HOPS);

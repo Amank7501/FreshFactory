@@ -43,3 +43,38 @@ describe('parseEnv', () => {
     ).toThrow(/AUTH_SECRET[\s\S]*https/);
   });
 });
+
+describe('payment settings', () => {
+  const problemsOf = (change: Record<string, string>) => {
+    try {
+      parseEnv({ ...valid, ...change });
+      return '';
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  const production = {
+    NODE_ENV: 'production',
+    CUSTOMER_APP_URL: 'https://shop.example',
+    ADMIN_APP_URL: 'https://admin.example',
+    AUTH_SECRET: 'a-real-secret-that-is-long-enough-123',
+  };
+  const keys = {
+    PAYMENT_PROVIDER: 'razorpay',
+    RAZORPAY_KEY_ID: 'rzp_live_x',
+    RAZORPAY_KEY_SECRET: 'hidden-value',
+  };
+
+  it('are off by default and never pretend in production', () => {
+    expect(parseEnv(valid).PAYMENT_PROVIDER).toBe('none');
+    expect(problemsOf({ ...production, PAYMENT_PROVIDER: 'test' })).toContain('PAYMENT_PROVIDER');
+  });
+
+  it('refuse live keys locally and missing secrets in production', () => {
+    const local = problemsOf(keys);
+    expect(local).toContain('RAZORPAY_KEY_ID');
+    expect(local).not.toContain('hidden-value');
+    expect(problemsOf({ ...production, ...keys })).toContain('RAZORPAY_WEBHOOK_SECRET');
+    expect(problemsOf({ ...production, ...keys, RAZORPAY_WEBHOOK_SECRET: 'x' })).toBe('');
+  });
+});

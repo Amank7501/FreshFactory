@@ -14,6 +14,8 @@ import { HomePage } from './pages/home.js';
 import { LoginPage } from './pages/login.js';
 import { NotFoundPage } from './pages/not-found.js';
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/password-reset.js';
+import { OrderPage } from './pages/order.js';
+import { OrdersPage } from './pages/orders.js';
 import { NewProductPage, ProductPage } from './pages/product.js';
 import { ProductsPage } from './pages/products.js';
 import { SetupTwoFactorPage } from './pages/setup-two-factor.js';
@@ -47,6 +49,13 @@ const router = createBrowserRouter([
           {
             element: <RequirePermission permission="staff.manage" />,
             children: [{ path: '/staff', element: <StaffPage /> }],
+          },
+          {
+            element: <RequirePermission permission="orders.view" />,
+            children: [
+              { path: '/orders', element: <OrdersPage /> },
+              { path: '/orders/:id', element: <OrderPage /> },
+            ],
           },
           {
             element: <RequirePermission permission="catalogue.view" />,

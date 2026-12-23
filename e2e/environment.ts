@@ -21,6 +21,7 @@ export const apiEnv = {
   // Lets each test act as a different network address, so login limits do not mix.
   TRUST_PROXY_HOPS: '1',
   MEDIA_DIR: join(tmpdir(), 'freshfactory-e2e-media'),
+  PAYMENT_PROVIDER: 'test',
   SMTP_URL: 'smtp://localhost:1025',
   EMAIL_FROM: 'FreshFactory <no-reply@freshfactory.localhost>',
 };

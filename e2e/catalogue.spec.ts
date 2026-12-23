@@ -1,23 +1,8 @@
-import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { addDays, businessDate, formatDate } from '@freshfactory/contracts';
-import pg from 'pg';
-import { adminUrl, customerUrl, databaseUrl } from './environment.js';
-import { joinStaff } from './staff-login.js';
+import { customerUrl } from './environment.js';
+import { inviteOwner, joinStaff } from './staff-login.js';
 import { expect, test, uniqueEmail } from './support.js';
-
-/** Adds an owner without touching other accounts, and returns the invitation link. */
-async function inviteOwner(email: string): Promise<string> {
-  const token = randomUUID();
-  const client = new pg.Client({ connectionString: databaseUrl });
-  await client.connect();
-  await client.query(
-    `INSERT INTO staff_invitation (id, email, role, token_hash, expires_at)
-     VALUES ($1, $2, 'OWNER_ADMIN', $3, now() + interval '1 hour')`,
-    [randomUUID(), email, createHash('sha256').update(token).digest('hex')],
-  );
-  await client.end();
-  return `${adminUrl}/accept-invitation#token=${token}`;
-}
 
 test('owner publishes a product and an area, and a customer finds them', async ({
   page,

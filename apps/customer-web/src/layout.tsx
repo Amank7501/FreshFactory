@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router';
 import { cn } from '@freshfactory/ui';
+import { useCart } from './cart.js';
 import { useMe } from './session.js';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -10,6 +11,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export function Layout() {
   const me = useMe();
+  const count = useCart().reduce((sum, item) => sum + item.quantity, 0);
   return (
     <div className="mx-auto max-w-xl px-5">
       <header className="flex h-16 items-center justify-between border-b border-border">
@@ -17,10 +19,13 @@ export function Layout() {
           FreshFactory
         </Link>
         <nav aria-label="Main" className="flex gap-2">
+          <NavLink to="/cart" className={navClass}>
+            Cart{count > 0 && ` (${count})`}
+          </NavLink>
           {me.data && (
             <>
-              <NavLink to="/addresses" className={navClass}>
-                Addresses
+              <NavLink to="/orders" className={navClass}>
+                Orders
               </NavLink>
               <NavLink to="/account" className={navClass}>
                 Account

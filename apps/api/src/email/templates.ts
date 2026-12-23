@@ -24,6 +24,12 @@ export const passwordResetEmail = (to: string, link: string): Email => ({
   text: `Choose a new password:\n${link}\n\nThe link expires in 1 hour. If you did not ask for it, you can ignore this email.`,
 });
 
+export const orderEmail = (to: string, title: string, text: string, link: string): Email => ({
+  to,
+  subject: title,
+  text: `${text}\n\nSee your order:\n${link}`,
+});
+
 export const twoFactorResetEmail = (to: string): Email => ({
   to,
   subject: 'Your two-step verification was reset',

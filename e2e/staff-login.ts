@@ -1,5 +1,8 @@
+import { createHash, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { TOTP } from 'otpauth';
+import pg from 'pg';
+import { adminUrl, databaseUrl } from './environment.js';
 import { expect } from './support.js';
 
 const password = 'correct horse battery';
@@ -32,4 +35,18 @@ export async function enterPassword(page: Page, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+/** Adds an owner without touching other accounts, and returns the invitation link. */
+export async function inviteOwner(email: string): Promise<string> {
+  const token = randomUUID();
+  const client = new pg.Client({ connectionString: databaseUrl });
+  await client.connect();
+  await client.query(
+    `INSERT INTO staff_invitation (id, email, role, token_hash, expires_at)
+     VALUES ($1, $2, 'OWNER_ADMIN', $3, now() + interval '1 hour')`,
+    [randomUUID(), email, createHash('sha256').update(token).digest('hex')],
+  );
+  await client.end();
+  return `${adminUrl}/accept-invitation#token=${token}`;
 }

@@ -45,4 +45,14 @@ Set `TRUST_PROXY_HOPS` to the real number of proxies on a server. Login limits u
 - Photos go through one `FileStorage`, so online storage can replace the local folder.
 - Dates and cutoffs use India time (`business-time.ts`), whatever the server's or browser's time zone.
 
-Planned additions: background jobs and the delivery app.
+## Orders and payments
+
+- **Places are counted, not stored.** Live orders and unpaid ones still in time hold a slot place and product quantity. `orders/capacity.ts` counts them, so there is no separate number to drift.
+- **Placing an order locks** the customer, the area and the products, always in that order. Two people cannot take the last place, and two orders cannot block each other.
+- **One function prices a cart** (`orders/price-cart.ts`), for both the cart page and the order.
+- **The server never trusts the browser about money.** Every route to a confirmed payment goes through `PaymentsService.settle`, which asks the provider. See [Payments](PAYMENTS.md).
+- **The ledger is append-only.** A finished order always adds up to zero.
+- **Background work** runs every minute through pg-boss in the same database, and sooner after a change. What is due is read from our own tables, so a lost or repeated job does no harm. It expires unpaid orders, checks payments, sends refunds and sends emails.
+- The cart stays on the customer's device and holds only pack sizes and quantities.
+
+Planned additions: the delivery app.

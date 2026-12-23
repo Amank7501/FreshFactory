@@ -28,6 +28,7 @@ export const testEnv = {
   SMTP_URL: 'smtp://localhost:1',
   EMAIL_FROM: 'test@example.com',
   TRUST_PROXY_HOPS: '1',
+  PAYMENT_PROVIDER: 'test',
 };
 
 export const uniqueEmail = (prefix = 'user') => `${prefix}-${randomUUID()}@example.com`;
@@ -128,6 +129,22 @@ export async function startTestApp(env: Record<string, string> = {}) {
     return { browser, email };
   };
 
+  /** A customer with a name, phone, accepted terms and one saved address. */
+  const readyCustomer = async (pincode: string) => {
+    const { browser, email } = await signInCustomer();
+    await browser.patch('/me', { name: 'Asha Rao', phone: '9876543210' });
+    const { body: config } = await browser.get('/config');
+    await browser.post('/me/consents', { termsVersion: config.termsVersion });
+    const { body: address } = await browser.post('/me/addresses', {
+      recipientName: 'Asha Rao',
+      phone: '9876543210',
+      line1: '4B Lake View',
+      city: 'Bengaluru',
+      pincode,
+    });
+    return { browser, email, addressId: address.id as string };
+  };
+
   /** Creates a staff member through a real invitation. */
   const createStaff = async (role: StaffRole, email = uniqueEmail('staff')) => {
     const invitations = app.get(InvitationsService);
@@ -164,6 +181,7 @@ export async function startTestApp(env: Record<string, string> = {}) {
     staffBrowser,
     requestCode,
     signInCustomer,
+    readyCustomer,
     createStaff,
     enrolTwoFactor,
     signInStaff,

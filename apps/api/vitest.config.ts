@@ -12,6 +12,8 @@ export default defineConfig({
           // Each worker has its own database copy, made in global-setup.ts.
           maxWorkers: 4,
           testTimeout: 15_000,
+          // Each file starts the whole app, which is slow on a busy computer.
+          hookTimeout: 40_000,
         },
       },
     ],

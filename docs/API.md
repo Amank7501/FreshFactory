@@ -15,6 +15,12 @@ Base path: `/api/v1`. Interactive docs run at `/api/docs`, except in production.
 | `GET /media/:key`                                                                           | Product photos                                             |
 | `/admin/categories`, `/admin/products`, `/admin/variants`, `/admin/prices`, `/admin/images` | Product management                                         |
 | `/admin/zones`, `/admin/slots`, `/admin/delivery-settings`                                  | Delivery areas, slots and dates shown                      |
+| `POST /cart/quote`                                                                          | Current prices, total and problems for a cart              |
+| `/orders`, `/orders/:id/cancel`                                                             | Customer orders                                            |
+| `/orders/:id/payment`, `/orders/:id/payment/verify`                                         | Start a payment, then ask the server to check it           |
+| `/me/notifications`                                                                         | Customer messages                                          |
+| `POST /webhooks/razorpay`                                                                   | Signed messages from Razorpay                              |
+| `/admin/orders`, `/admin/order-settings`                                                    | Order lookup, cancelling with a refund, and order settings |
 | `GET /staff/me`                                                                             | Signed-in staff member                                     |
 | `/staff`, `/staff-invitations`                                                              | Staff management, Owner/Admin only                         |
 | `GET /audit-events`                                                                         | Audit log, Owner/Admin only                                |

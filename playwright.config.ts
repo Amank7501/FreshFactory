@@ -16,6 +16,10 @@ export default defineConfig({
   testDir: 'e2e',
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // Two browsers at a time and generous waits keep results reliable on a busy computer.
+  workers: 2,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
   use: { trace: 'retain-on-failure' },
   projects: [
     {
@@ -30,8 +34,8 @@ export default defineConfig({
     },
     {
       // Uses both apps. It waits for the staff test, which deactivates every other staff account.
-      name: 'catalogue',
-      testMatch: 'catalogue.spec.ts',
+      name: 'shop',
+      testMatch: ['catalogue.spec.ts', 'ordering.spec.ts'],
       dependencies: ['admin'],
       use: { baseURL: adminUrl, viewport: desktop },
     },

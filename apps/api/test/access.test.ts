@@ -17,6 +17,8 @@ const publicRoutes = new Set([
   'GET /serviceability',
   'GET /delivery-options',
   'GET /media/some-key',
+  'POST /cart/quote',
+  'POST /webhooks/razorpay',
 ]);
 
 beforeAll(async () => {
@@ -32,7 +34,7 @@ beforeAll(async () => {
 afterAll(() => t.app.close());
 
 const protectedRoutes = () => routes.filter((r) => !publicRoutes.has(`${r.method} ${r.path}`));
-const isCustomerRoute = (path: string) => path.startsWith('/me');
+const isCustomerRoute = (path: string) => path.startsWith('/me') || path.startsWith('/orders');
 
 async function statuses(browser: Browser, list: typeof routes) {
   const result: Record<string, number> = {};
@@ -73,23 +75,25 @@ it('a staff session opens no customer route', async () => {
 });
 
 /** Everything beyond their own account that each role may open. Anything unlisted must be refused. */
-const viewCatalogueAndDelivery = [
+const viewOnly = [
   'GET /admin/categories',
   'GET /admin/products',
   'GET /admin/products/some-id',
   'GET /admin/zones',
   'GET /admin/zones/some-id',
   'GET /admin/delivery-settings',
+  'GET /admin/orders',
+  'GET /admin/orders/some-id',
 ];
 const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
   OPERATIONS_MANAGER: [
-    ...viewCatalogueAndDelivery,
+    ...viewOnly,
     'PUT /admin/products/some-id/daily-limit',
     'PUT /admin/products/some-id/daily-limits/some-date',
     'PUT /admin/slots/some-id/exceptions/some-date',
     'DELETE /admin/slots/some-id/exceptions/some-date',
   ],
-  SUPPORT: viewCatalogueAndDelivery,
+  SUPPORT: viewOnly,
   QC_OPERATOR: [],
   DELIVERY_PARTNER: [],
 };

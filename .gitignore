@@ -21,3 +21,7 @@ playwright-report/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Files the Prisma CLI can add for code editors
+apps/api/.*/skills/
+apps/api/skills-lock.json

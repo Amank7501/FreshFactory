@@ -10,6 +10,10 @@ These are the rules the software must enforce.
 - Checkout reserves slot capacity and the daily product limit atomically.
 - An order keeps the prices agreed when it was placed.
 - Only a server-verified payment marks an order as paid.
+- An unpaid order holds its place for a configurable time, 15 minutes by default. A customer has one unpaid order at a time.
+- A payment that arrives late confirms the order only if it could still be placed and the customer has not started another order instead. Otherwise it is refunded.
+- Customers can cancel until the slot cutoff for a full refund. After that, only an Owner/Admin can cancel, with a reason.
+- Orders cannot be edited, and refunds are always for the full amount.
 
 ## Products and delivery areas
 
@@ -39,7 +43,7 @@ These are the rules the software must enforce.
 - Staff roles: Owner/Admin, Operations Manager, QC Operator, Delivery Partner, Support.
 - Staff join only by invitation and must use two-step verification.
 - Deactivating someone, changing their role or resetting their 2FA signs them out at once.
-- Owner/Admin manages products, prices and areas. Operations Manager can change daily limits and single dates. Support can only view them.
+- Owner/Admin manages products, prices and areas. Operations Manager can change daily limits and single dates. Support can only view them. Both can view orders.
 - There is always at least one active Owner/Admin.
 - Staff account changes are recorded with a reason. Product and delivery changes are recorded too. Records cannot be erased.
 - Customers see only their own data, and delivery partners only their assigned stops.

@@ -1,12 +1,26 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { deliverySettingsSchema, type DeliverySettings } from '@freshfactory/contracts';
-import { AuditService } from '../audit/audit.service.js';
+import {
+  deliverySettingsSchema,
+  orderSettingsSchema,
+  type DeliverySettings,
+  type OrderSettings,
+} from '@freshfactory/contracts';
+import { AuditService, type AuditEntry } from '../audit/audit.service.js';
 import { changedFields } from '../common/changes.js';
 import { PrismaService } from '../database/prisma.service.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { Actor } from '../staff/staff.service.js';
 
 const BOOKING_WINDOW = 'booking_window_days';
 const DEFAULT_WINDOW_DAYS = 7;
+const ORDERS = 'order_settings';
+/** Used until an Owner/Admin saves other values. */
+const DEFAULT_ORDERS: OrderSettings = {
+  deliveryFeePaise: 0,
+  minOrderPaise: 0,
+  paymentMinutes: 15,
+  maxQuantity: 20,
+};
 
 @Injectable()
 export class SettingsService {
@@ -23,27 +37,52 @@ export class SettingsService {
 
   async updateDelivery(actor: Actor, next: DeliverySettings): Promise<DeliverySettings> {
     const changes = changedFields(await this.getDelivery(), next);
-    if (!changes) return next;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.appSetting.upsert({
-        where: { key: BOOKING_WINDOW },
-        create: {
-          key: BOOKING_WINDOW,
-          value: next.bookingWindowDays,
-          description: 'How many days ahead customers can see',
-        },
-        update: { value: next.bookingWindowDays },
+    if (changes) {
+      await this.save(actor, 'delivery.settings_updated', 'Delivery settings', changes, {
+        key: BOOKING_WINDOW,
+        value: next.bookingWindowDays,
+        description: 'How many days ahead customers can see',
       });
+    }
+    return next;
+  }
+
+  async getOrders(): Promise<OrderSettings> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: ORDERS } });
+    return orderSettingsSchema.safeParse(row?.value).data ?? DEFAULT_ORDERS;
+  }
+
+  async updateOrders(actor: Actor, next: OrderSettings): Promise<OrderSettings> {
+    const changes = changedFields(await this.getOrders(), next);
+    if (changes) {
+      await this.save(actor, 'order.settings_updated', 'Order settings', changes, {
+        key: ORDERS,
+        value: next,
+        description: 'Delivery fee, smallest order, time to pay and largest quantity',
+      });
+    }
+    return next;
+  }
+
+  private async save(
+    actor: Actor,
+    action: string,
+    entityLabel: string,
+    changes: Pick<AuditEntry, 'before' | 'after'>,
+    setting: { key: string; value: Prisma.InputJsonValue; description: string },
+  ): Promise<void> {
+    const { key, value } = setting;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.appSetting.upsert({ where: { key }, create: setting, update: { value } });
       await this.audit.record(tx, {
         actorId: actor.id,
         requestId: actor.requestId,
-        action: 'delivery.settings_updated',
+        action,
         entityType: 'app_setting',
-        entityId: BOOKING_WINDOW,
-        entityLabel: 'Delivery settings',
+        entityId: key,
+        entityLabel,
         ...changes,
       });
     });
-    return next;
   }
 }

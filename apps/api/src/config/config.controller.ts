@@ -15,6 +15,10 @@ export class ConfigController {
   @Get()
   @ApiOkResponse({ schema: toOpenApi(publicConfigSchema) })
   get(): PublicConfig {
-    return { googleLogin: Boolean(this.env.GOOGLE_CLIENT_ID), termsVersion: TERMS_VERSION };
+    return {
+      googleLogin: Boolean(this.env.GOOGLE_CLIENT_ID),
+      ordering: this.env.PAYMENT_PROVIDER !== 'none',
+      termsVersion: TERMS_VERSION,
+    };
   }
 }

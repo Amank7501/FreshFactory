@@ -26,11 +26,30 @@ import { createSmtpSender, EMAIL_SENDER, type EmailSender } from './email/email-
 import { createLocalStorage, FILE_STORAGE } from './files/file-storage.js';
 import { MediaController } from './files/media.controller.js';
 import { HealthController } from './health/health.controller.js';
+import { JobsService } from './jobs/jobs.service.js';
+import { MaintenanceService } from './jobs/maintenance.service.js';
+import { NotificationsController } from './notifications/notifications.controller.js';
+import { NotificationsService } from './notifications/notifications.service.js';
+import { AdminOrdersController } from './orders/admin-orders.controller.js';
+import { AdminOrdersService } from './orders/admin-orders.service.js';
+import { OrdersController } from './orders/orders.controller.js';
+import { OrdersService } from './orders/orders.service.js';
+import { PAYMENT_GATEWAY, type PaymentGateway } from './payments/gateway.js';
+import { PaymentsService } from './payments/payments.service.js';
+import { createRazorpayGateway } from './payments/razorpay.js';
+import { createTestGateway } from './payments/test-gateway.js';
+import { WebhookController } from './payments/webhook.controller.js';
 import { SettingsService } from './settings/settings.service.js';
 import { InvitationsController } from './staff/invitations.controller.js';
 import { InvitationsService } from './staff/invitations.service.js';
 import { StaffController } from './staff/staff.controller.js';
 import { StaffService } from './staff/staff.service.js';
+
+function createGateway(env: Env): PaymentGateway | null {
+  if (env.PAYMENT_PROVIDER === 'test') return createTestGateway();
+  if (env.PAYMENT_PROVIDER === 'none') return null;
+  return createRazorpayGateway(env.RAZORPAY_KEY_ID!, env.RAZORPAY_KEY_SECRET!);
+}
 
 @Module({})
 export class AppModule {
@@ -52,6 +71,10 @@ export class AppModule {
         DeliveryController,
         AdminDeliveryController,
         MediaController,
+        OrdersController,
+        AdminOrdersController,
+        NotificationsController,
+        WebhookController,
       ],
       providers: [
         { provide: ENV, useValue: env },
@@ -72,6 +95,13 @@ export class AppModule {
         AdminCatalogueService,
         DeliveryService,
         AdminDeliveryService,
+        { provide: PAYMENT_GATEWAY, useValue: createGateway(env) },
+        JobsService,
+        OrdersService,
+        AdminOrdersService,
+        PaymentsService,
+        NotificationsService,
+        MaintenanceService,
       ],
     };
   }

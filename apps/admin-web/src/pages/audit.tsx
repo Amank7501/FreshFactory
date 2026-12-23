@@ -4,10 +4,12 @@ import {
   formatMinutes,
   formatPaise,
   listOf,
+  orderStatusLabels,
   productStatusLabels,
   staffRoleLabels,
   staffRoleSchema,
   type AuditEvent,
+  type OrderStatus,
   type ProductStatus,
 } from '@freshfactory/contracts';
 import { apiGet, Button, LoadError, Loading } from '@freshfactory/ui';
@@ -39,6 +41,8 @@ const actionLabels: Record<string, string> = {
   'slot.updated': 'Changed slot',
   'slot.date_changed': 'Changed one date for',
   'delivery.settings_updated': 'Changed',
+  'order.cancelled': 'Cancelled order',
+  'order.settings_updated': 'Changed',
 };
 const fieldLabels: Record<string, string> = {
   role: 'Role',
@@ -69,14 +73,20 @@ const fieldLabels: Record<string, string> = {
   cutoffMinute: 'Cutoff time',
   closed: 'Closed',
   bookingWindowDays: 'Days shown',
+  orderStatus: 'Status',
+  deliveryFeePaise: 'Delivery fee',
+  minOrderPaise: 'Smallest order',
+  paymentMinutes: 'Minutes to pay',
+  maxQuantity: 'Largest quantity',
 };
 
 function show(key: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return 'none';
-  if (key === 'pricePaise') return formatPaise(Number(value));
+  if (key.endsWith('Paise')) return formatPaise(Number(value));
   if (key === 'startsAt') return formatInstant(String(value));
   if (key.endsWith('Minute')) return formatMinutes(Number(value));
   if (key === 'weekdays') return (value as number[]).map((day) => weekdayNames[day]).join(', ');
+  if (key === 'orderStatus') return orderStatusLabels[value as OrderStatus] ?? String(value);
   if (key === 'status') return productStatusLabels[value as ProductStatus] ?? String(value);
   if (Array.isArray(value)) return value.join(', ') || 'none';
   const role = staffRoleSchema.safeParse(value);

@@ -2,7 +2,7 @@ import { updateCustomerSchema } from '@freshfactory/contracts';
 import { apiSend, Button, messageOf, Notice, TextField, useForm } from '@freshfactory/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { meKey, useCustomer } from '../session.js';
 
 export function AccountPage() {
@@ -34,6 +34,17 @@ export function AccountPage() {
   return (
     <>
       <h1 className="text-2xl font-bold">Account</h1>
+      <nav aria-label="Account" className="mt-4 flex gap-6">
+        {[
+          ['/addresses', 'Addresses'],
+          ['/orders', 'Your orders'],
+          ['/messages', 'Messages'],
+        ].map(([to = '', label]) => (
+          <Link key={to} to={to} className="font-semibold text-primary underline">
+            {label}
+          </Link>
+        ))}
+      </nav>
       <form {...form.formProps} className="mt-6 space-y-5">
         {form.formError && <Notice kind="error">{form.formError}</Notice>}
         {saved && <Notice>Your details are saved.</Notice>}

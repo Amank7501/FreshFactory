@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { PincodeCheck } from '../pincode-check.js';
 import { ProductPhoto } from '../product-photo.js';
-import { useMe } from '../session.js';
+import { useMe, usePublicConfig } from '../session.js';
 
 export function HomePage() {
   const { data: customer } = useMe();
@@ -22,6 +22,7 @@ export function HomePage() {
 }
 
 function Products() {
+  const config = usePublicConfig();
   const products = useQuery({
     queryKey: ['products'],
     queryFn: ({ signal }) => apiGet('/catalogue/products', listOf(publicProductSchema), signal),
@@ -58,7 +59,7 @@ function Products() {
           </li>
         ))}
       </ul>
-      {items.length > 0 && (
+      {items.length > 0 && config.data?.ordering === false && (
         <p className="text-sm text-muted-foreground">Ordering is not open yet.</p>
       )}
     </section>

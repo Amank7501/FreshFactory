@@ -3,18 +3,11 @@ import {
   formatInstant,
   formatMinutes,
   type DeliveryOptions,
-  type SlotReason,
 } from '@freshfactory/contracts';
 import { cn, LoadError, Loading, Notice } from '@freshfactory/ui';
 import { useDeliveryOptions, usePincode } from '../delivery-place.js';
 import { PincodeCheck } from '../pincode-check.js';
-
-const reasonText: Record<SlotReason, string> = {
-  NOT_THAT_DAY: 'No delivery on this day',
-  CLOSED: 'Closed on this date',
-  CUTOFF_PASSED: 'Orders have closed',
-  FULL: 'Full',
-};
+import { slotReasonText } from '../slot-reasons.js';
 
 export function DeliveryTimesPage() {
   const pincode = usePincode();
@@ -53,7 +46,9 @@ function Dates({ dates }: { dates: DeliveryOptions['dates'] }) {
                   {slot.name}, {formatMinutes(slot.startMinute)} to {formatMinutes(slot.endMinute)}
                 </span>
                 {slot.reason ? (
-                  <span className="text-sm text-muted-foreground">{reasonText[slot.reason]}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {slotReasonText[slot.reason]}
+                  </span>
                 ) : (
                   <span className="text-sm font-medium text-primary">
                     Open until {formatInstant(slot.cutoffAt)}

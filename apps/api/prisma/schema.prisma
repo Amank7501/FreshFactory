@@ -30,10 +30,13 @@ model Customer {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  sessions  CustomerSession[]
-  accounts  CustomerAccount[]
-  consents  CustomerConsent[]
-  addresses Address[]
+  sessions      CustomerSession[]
+  accounts      CustomerAccount[]
+  consents      CustomerConsent[]
+  addresses     Address[]
+  orders        CustomerOrder[]
+  ledger        LedgerEntry[]
+  notifications Notification[]
 
   @@map("customer")
 }
@@ -147,6 +150,7 @@ model Staff {
   twoFactors  StaffTwoFactor[]
   invitations StaffInvitation[]
   auditEvents AuditEvent[]
+  orderEvents OrderEvent[]
 
   @@map("staff")
 }
@@ -322,6 +326,7 @@ model Product {
   variants   ProductVariant[]
   images     ProductImage[]
   dateLimits ProductDailyLimit[]
+  orderItems OrderItem[]
 
   @@index([categoryId])
   @@map("product")
@@ -335,7 +340,8 @@ model ProductVariant {
   sku       String  @unique
   active    Boolean @default(true)
 
-  prices VariantPrice[]
+  prices     VariantPrice[]
+  orderItems OrderItem[]
 
   @@unique([productId, size])
   @@map("product_variant")
@@ -416,6 +422,7 @@ model DeliverySlot {
   active           Boolean      @default(true)
 
   exceptions SlotException[]
+  orders     CustomerOrder[]
 
   @@unique([zoneId, name])
   @@map("delivery_slot")
@@ -430,4 +437,198 @@ model SlotException {
 
   @@id([slotId, date])
   @@map("slot_exception")
+}
+
+// ---- Orders and payments ----
+
+enum OrderStatus {
+  AWAITING_PAYMENT
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+
+  @@map("order_status")
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+
+  @@map("payment_status")
+}
+
+enum RefundStatus {
+  PENDING
+  COMPLETED
+  FAILED
+
+  @@map("refund_status")
+}
+
+enum LedgerType {
+  PAYMENT
+  ORDER
+  ORDER_REVERSAL
+  REFUND
+
+  @@map("ledger_type")
+}
+
+/// Keeps its own copy of the address, slot times and amounts, so later changes never alter an order.
+/// A partial unique index in the migration allows one unpaid order per customer.
+model CustomerOrder {
+  id               String       @id @default(uuid())
+  number           String       @unique
+  customerId       String       @map("customer_id")
+  customer         Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  checkoutKey      String       @map("checkout_key")
+  status           OrderStatus  @default(AWAITING_PAYMENT)
+  slotId           String       @map("slot_id")
+  slot             DeliverySlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  deliveryDate     DateTime     @map("delivery_date") @db.Date
+  slotName         String       @map("slot_name")
+  startMinute      Int          @map("start_minute")
+  endMinute        Int          @map("end_minute")
+  cutoffAt         DateTime     @map("cutoff_at") @db.Timestamptz(3)
+  address          Json
+  subtotalPaise    Int          @map("subtotal_paise")
+  deliveryFeePaise Int          @map("delivery_fee_paise")
+  totalPaise       Int          @map("total_paise")
+  placedAt         DateTime     @map("placed_at") @db.Timestamptz(3)
+  payBy            DateTime     @map("pay_by") @db.Timestamptz(3)
+
+  items         OrderItem[]
+  events        OrderEvent[]
+  payment       Payment?
+  ledger        LedgerEntry[]
+  notifications Notification[]
+
+  @@unique([customerId, checkoutKey])
+  @@index([customerId, placedAt])
+  @@index([slotId, deliveryDate])
+  @@index([deliveryDate])
+  @@index([placedAt])
+  @@map("customer_order")
+}
+
+model OrderItem {
+  id          String         @id @default(uuid())
+  orderId     String         @map("order_id")
+  order       CustomerOrder  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  productId   String         @map("product_id")
+  product     Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variantId   String         @map("variant_id")
+  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  productName String         @map("product_name")
+  sku         String
+  size        Int
+  unit        ProductUnit
+  quantity    Int
+  pricePaise  Int            @map("price_paise")
+
+  @@unique([orderId, variantId])
+  @@index([productId])
+  @@map("order_item")
+}
+
+model OrderEvent {
+  id      BigInt        @id @default(autoincrement())
+  orderId String        @map("order_id")
+  order   CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  type    String
+  at      DateTime      @db.Timestamptz(3)
+  /// Null for customers and automatic changes.
+  staffId String?       @map("staff_id")
+  staff   Staff?        @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  reason  String?
+
+  @@index([orderId])
+  @@map("order_event")
+}
+
+/// One per order. The provider allows several attempts to pay the same provider order.
+model Payment {
+  id               String        @id @default(uuid())
+  orderId          String        @unique @map("order_id")
+  order            CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  amountPaise      Int           @map("amount_paise")
+  status           PaymentStatus @default(PENDING)
+  gatewayOrderId   String?       @unique @map("gateway_order_id")
+  gatewayPaymentId String?       @unique @map("gateway_payment_id")
+  startedAt        DateTime?     @map("started_at") @db.Timestamptz(3)
+  paidAt           DateTime?     @map("paid_at") @db.Timestamptz(3)
+  /// When to ask the provider again. Null once there is nothing left to ask.
+  nextCheckAt      DateTime?     @map("next_check_at") @db.Timestamptz(3)
+
+  refund Refund?
+
+  @@index([nextCheckAt])
+  @@map("payment")
+}
+
+/// Refunds are always for the full payment, so there is at most one.
+model Refund {
+  id              String       @id @default(uuid())
+  paymentId       String       @unique @map("payment_id")
+  payment         Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  amountPaise     Int          @map("amount_paise")
+  reason          String
+  status          RefundStatus @default(PENDING)
+  gatewayRefundId String?      @unique @map("gateway_refund_id")
+  /// Part of the key sent to the provider. It changes only after a definite failure.
+  attempt         Int          @default(1)
+  lastError       String?      @map("last_error")
+  createdAt       DateTime     @map("created_at") @db.Timestamptz(3)
+  nextTryAt       DateTime?    @map("next_try_at") @db.Timestamptz(3)
+
+  @@index([nextTryAt])
+  @@map("refund")
+}
+
+/// Provider messages, each stored once. The content is not kept, because it holds personal details.
+model PaymentEvent {
+  id          String    @id
+  type        String
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  @@map("payment_event")
+}
+
+/// Append-only: a trigger in the migration rejects updates and deletes.
+/// Positive amounts are owed to the customer and negative amounts are used or returned.
+model LedgerEntry {
+  id          BigInt        @id @default(autoincrement())
+  customerId  String        @map("customer_id")
+  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  orderId     String        @map("order_id")
+  order       CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  type        LedgerType
+  amountPaise Int           @map("amount_paise")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([orderId, type])
+  @@index([customerId])
+  @@map("ledger_entry")
+}
+
+/// Shown in the app and also sent by email.
+model Notification {
+  id          String        @id @default(uuid())
+  customerId  String        @map("customer_id")
+  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orderId     String        @map("order_id")
+  order       CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  title       String
+  text        String
+  createdAt   DateTime      @map("created_at") @db.Timestamptz(3)
+  readAt      DateTime?     @map("read_at") @db.Timestamptz(3)
+  emailTries  Int           @default(0) @map("email_tries")
+  /// Null once the email is sent or given up.
+  nextEmailAt DateTime?     @map("next_email_at") @db.Timestamptz(3)
+
+  @@index([customerId, createdAt])
+  @@index([nextEmailAt])
+  @@map("notification")
 }

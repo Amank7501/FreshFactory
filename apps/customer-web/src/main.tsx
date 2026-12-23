@@ -8,11 +8,16 @@ import './index.css';
 import { Layout } from './layout.js';
 import { AccountPage } from './pages/account.js';
 import { AddressesPage } from './pages/addresses.js';
+import { CartPage } from './pages/cart.js';
+import { CheckoutPage } from './pages/checkout.js';
 import { DeliveryTimesPage } from './pages/delivery-times.js';
 import { HomePage } from './pages/home.js';
 import { LegalPage } from './pages/legal.js';
 import { LoginPage } from './pages/login.js';
+import { MessagesPage } from './pages/messages.js';
 import { NotFoundPage } from './pages/not-found.js';
+import { OrderPage } from './pages/order.js';
+import { OrdersPage } from './pages/orders.js';
 import { ProductPage } from './pages/product.js';
 import { WelcomePage } from './pages/welcome.js';
 import { RequireCustomer } from './session.js';
@@ -24,6 +29,7 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <HomePage /> },
       { path: '/products/:slug', element: <ProductPage /> },
+      { path: '/cart', element: <CartPage /> },
       { path: '/delivery-times', element: <DeliveryTimesPage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/terms', element: <LegalPage title="Terms" /> },
@@ -38,6 +44,10 @@ const router = createBrowserRouter([
         children: [
           { path: '/account', element: <AccountPage /> },
           { path: '/addresses', element: <AddressesPage /> },
+          { path: '/checkout', element: <CheckoutPage /> },
+          { path: '/orders', element: <OrdersPage /> },
+          { path: '/orders/:id', element: <OrderPage /> },
+          { path: '/messages', element: <MessagesPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

@@ -19,7 +19,7 @@ import { useState } from 'react';
 import { useServed } from '../delivery-place.js';
 import { useCustomer } from '../session.js';
 
-const addressesKey = ['addresses'];
+export const addressesKey = ['addresses'];
 
 export function AddressesPage() {
   const addresses = useQuery({
@@ -139,24 +139,28 @@ function DeleteDialog({ address, onClose }: { address: Address; onClose: () => v
   );
 }
 
-function AddressForm({
+export function AddressForm({
   address,
   isFirst,
   onDone,
 }: {
   address: Address | null;
   isFirst: boolean;
-  onDone: () => void;
+  /** Gets the saved address, or nothing when the customer cancelled. */
+  onDone: (saved?: Address) => void;
 }) {
   const customer = useCustomer();
   const queryClient = useQueryClient();
   const form = useForm(
     addressInputSchema,
     async (values) => {
-      if (address) await apiSend('PATCH', `/me/addresses/${address.id}`, values);
-      else await apiSend('POST', '/me/addresses', values);
+      const saved = addressSchema.parse(
+        address
+          ? await apiSend('PATCH', `/me/addresses/${address.id}`, values)
+          : await apiSend('POST', '/me/addresses', values),
+      );
       await queryClient.invalidateQueries({ queryKey: addressesKey });
-      onDone();
+      onDone(saved);
     },
     (values) => ({ ...values, isDefault: values.isDefault === 'on' }),
   );
@@ -233,7 +237,7 @@ function AddressForm({
           <Button type="submit" disabled={form.isSubmitting}>
             {form.isSubmitting ? 'Saving' : 'Save address'}
           </Button>
-          <Button variant="outline" onClick={onDone}>
+          <Button variant="outline" onClick={() => onDone()}>
             Cancel
           </Button>
         </div>

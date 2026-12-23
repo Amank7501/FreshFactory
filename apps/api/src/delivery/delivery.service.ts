@@ -9,6 +9,7 @@ import {
 import { Clock } from '../common/clock.js';
 import { fromDateColumn, toDateColumn } from '../common/dates.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { bookedPlaces, dayKey } from '../orders/capacity.js';
 import { SettingsService } from '../settings/settings.service.js';
 
 /** Answers where and when we deliver, without revealing capacity. */
@@ -48,6 +49,8 @@ export class DeliveryService {
       },
     });
     if (!area) return { pincode, served: false, dates: [] };
+    const slotIds = area.zone.slots.map((slot) => slot.id);
+    const booked = await bookedPlaces(this.prisma, slotIds, dates, now);
 
     return {
       pincode,
@@ -65,8 +68,7 @@ export class DeliveryService {
             exception: slot.exceptions.find((e) => fromDateColumn(e.date) === date),
             date,
             now,
-            // No orders exist yet, so nothing holds a place.
-            booked: 0,
+            booked: booked.get(dayKey(slot.id, date)) ?? 0,
           }),
         })),
       })),

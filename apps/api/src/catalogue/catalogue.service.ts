@@ -3,6 +3,7 @@ import { addDays, businessDate, type PublicProduct } from '@freshfactory/contrac
 import { Clock } from '../common/clock.js';
 import { fromDateColumn, toDateColumn } from '../common/dates.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { dayKey, orderedAmounts } from '../orders/capacity.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { toImage } from './to-image.js';
 
@@ -48,6 +49,13 @@ export class CatalogueService {
       },
     });
 
+    const ordered = await orderedAmounts(
+      this.prisma,
+      products.map((p) => p.id),
+      dates,
+      now,
+    );
+
     return products
       .map((product) => {
         const limits = new Map(product.dateLimits.map((l) => [fromDateColumn(l.date), l.limit]));
@@ -64,7 +72,13 @@ export class CatalogueService {
           packs: product.variants.flatMap(({ id, size, prices: [price] }) =>
             price ? [{ id, size, pricePaise: price.pricePaise }] : [],
           ),
-          unavailableDates: dates.filter((date) => (limits.get(date) ?? product.dailyLimit) === 0),
+          unavailableDates: dates.filter((date) => {
+            const limit = limits.get(date) ?? product.dailyLimit;
+            if (limit === null) return false;
+            // Packs are sorted by size, so the first one is the smallest that could still fit.
+            const smallest = product.variants[0]?.size ?? 1;
+            return limit - (ordered.get(dayKey(product.id, date)) ?? 0) < smallest;
+          }),
         };
       })
       .filter((product) => product.packs.length > 0);

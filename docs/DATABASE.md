@@ -23,10 +23,17 @@ PostgreSQL 17, managed with Prisma 7 migrations in `apps/api/prisma/migrations`.
 | `product_daily_limit`                                     | Limits for single dates, replacing the product's usual one                 |
 | `delivery_zone`, `zone_pincode`                           | Delivery areas; a pincode belongs to one area                              |
 | `delivery_slot`, `slot_exception`                         | Weekly slots, and dates that are closed or have another capacity           |
+| `customer_order`, `order_item`, `order_event`             | Orders with their own copy of prices, address and slot, and their history  |
+| `payment`, `refund`                                       | One payment per order and at most one full refund                          |
+| `payment_event`                                           | Provider messages already handled, without their content                   |
+| `ledger_entry`                                            | Customer money movements; a trigger rejects updates and deletes            |
+| `notification`                                            | In-app messages, also used as the list of emails to send                   |
 | `rate_limit`, `action_limit`                              | Login limits per network address and per email                             |
 
 Phone numbers are stored as `+91XXXXXXXXXX`. They are not unique, because they are not verified and a family may share one.
 
 Sizes and daily limits are whole numbers in the product's unit: millilitres, grams or pieces. Slot times and cutoffs are minutes after midnight in India, and weekdays run from 0 (Sunday) to 6.
+
+The `pgboss` schema belongs to the background job library, which creates and updates it.
 
 The seed adds missing settings and never overwrites existing values.

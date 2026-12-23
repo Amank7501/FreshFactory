@@ -4,3 +4,5 @@ coverage
 test-results
 playwright-report
 apps/api/src/generated
+apps/api/.*/skills
+apps/api/skills-lock.json

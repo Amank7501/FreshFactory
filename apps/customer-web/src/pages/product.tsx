@@ -4,15 +4,26 @@ import {
   formatQuantity,
   publicProductSchema,
 } from '@freshfactory/contracts';
-import { ApiError, apiGet, LoadError, Loading, Notice } from '@freshfactory/ui';
+import {
+  ApiError,
+  apiGet,
+  Button,
+  buttonVariants,
+  LoadError,
+  Loading,
+  Notice,
+} from '@freshfactory/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
+import { setQuantity, useCart } from '../cart.js';
 import { PincodeCheck } from '../pincode-check.js';
 import { ProductPhoto } from '../product-photo.js';
+import { Quantity } from '../quantity.js';
 import { NotFoundPage } from './not-found.js';
 
 export function ProductPage() {
   const { slug = '' } = useParams();
+  const cart = useCart();
   const query = useQuery({
     queryKey: ['products', slug],
     queryFn: ({ signal }) =>
@@ -49,13 +60,21 @@ export function ProductPage() {
       <h2 className="mt-8 font-semibold">Pack sizes</h2>
       <ul className="mt-2 divide-y divide-border border-y border-border">
         {product.packs.map((pack) => (
-          <li key={pack.id} className="flex justify-between py-3">
-            <span>{formatQuantity(pack.size, product.unit)}</span>
-            <span className="font-semibold">{formatPaise(pack.pricePaise)}</span>
+          <li key={pack.id} className="flex items-center justify-between gap-4 py-3">
+            <span>
+              <span className="block">{formatQuantity(pack.size, product.unit)}</span>
+              <span className="font-semibold">{formatPaise(pack.pricePaise)}</span>
+            </span>
+            <AddPack packId={pack.id} label={formatQuantity(pack.size, product.unit)} />
           </li>
         ))}
       </ul>
       <p className="mt-2 text-sm text-muted-foreground">Prices include any tax.</p>
+      {product.packs.some((pack) => cart.some((item) => item.packId === pack.id)) && (
+        <Link to="/cart" className={`${buttonVariants()} mt-5 w-full`}>
+          Go to cart
+        </Link>
+      )}
       {product.unavailableDates.length > 0 && (
         <div className="mt-5">
           <Notice>Not available on {product.unavailableDates.map(formatDate).join('; ')}.</Notice>
@@ -75,5 +94,19 @@ export function ProductPage() {
         <PincodeCheck />
       </div>
     </article>
+  );
+}
+
+function AddPack({ packId, label }: { packId: string; label: string }) {
+  const quantity = useCart().find((item) => item.packId === packId)?.quantity ?? 0;
+  if (quantity === 0) {
+    return (
+      <Button variant="outline" aria-label={`Add ${label}`} onClick={() => setQuantity(packId, 1)}>
+        Add
+      </Button>
+    );
+  }
+  return (
+    <Quantity label={label} value={quantity} onChange={(value) => setQuantity(packId, value)} />
   );
 }

@@ -48,6 +48,10 @@ Add your own in the admin app, or run `pnpm db:sample` for an example product an
 
 Uploaded photos are kept in `apps/api/media`, which Git ignores. Set `MEDIA_DIR` to use another folder.
 
+### Payments
+
+With the settings in `.env.example`, orders use a pretend payment page and no money moves. To use Razorpay test mode, follow [the payments guide](docs/PAYMENTS.md).
+
 ### Google login
 
 Optional, and hidden until its keys are set. Follow [the Google login guide](docs/GOOGLE_LOGIN.md).
