@@ -65,6 +65,17 @@ Set `TRUST_PROXY_HOPS` to the real number of proxies on a server. Login limits u
 - **Unused money goes back to the payments it came from**, newest first. What the provider can no longer refund is paid by bank transfer, and only the reference is kept.
 - **Demand is counted from orders and plans each time.** A confirmed supply plan is a saved record. Confirming again adds a version, and never changes an order.
 
+## Farmers and milk
+
+- **Fat, SNF and temperature are whole numbers**, in hundredths of a percent and tenths of a degree, so payments have no rounding surprises. The price, the amount and the limit checks are shared functions in `packages/contracts/src/farmers.ts`.
+- **Changes for one farmer run one at a time.** Collections, decisions, rates and settlements lock the farmer's row.
+- **A draft settlement holds no milk figures.** They are worked out from the records each time. Approving names the total the person saw, then saves a copy of every figure.
+- **The database guards the money.** The collection is the key of a settlement line, so it cannot be paid for twice. Triggers accept only accepted milk of the same farmer, and refuse changes to settled milk, lines, history and ledger entries.
+- **The farmer ledger is separate** from customer money. What is owed is the sum of its entries.
+- **Bank and UPI details are encrypted** with AES-256-GCM and a key made from `DATA_SECRET`. Without that setting they cannot be saved. If it changes, they must be entered again, so back it up apart from the database.
+- **Farmer documents are private** and need a permission for every read. Photos are rebuilt. A PDF cannot be cleaned, so browsers save it instead of opening it.
+- The audit log says which personal fields of a farmer changed, not their values.
+
 ## Preparation and support
 
 - **One set of rules decides when an order can move** (`order-steps.ts` in contracts). The API enforces it, and the admin app uses it to explain what is possible.

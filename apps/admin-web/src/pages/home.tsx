@@ -4,6 +4,7 @@ import {
   dashboardSchema,
   formatDate,
   formatPaise,
+  formatQuantity,
   hasPermission,
   salesRangeSchema,
   salesSchema,
@@ -14,6 +15,7 @@ import { apiGet, Button, LoadError, Loading, TextField, useForm } from '@freshfa
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { useMilkOverview } from '../milk.js';
 import { useStaff } from '../session.js';
 
 const REFRESH_EVERY_MS = 60_000;
@@ -21,18 +23,66 @@ const REFRESH_EVERY_MS = 60_000;
 export function HomePage() {
   const staff = useStaff();
   const canSeeWork = hasPermission(staff.role, 'orders.view');
+  const canSeeMilk = hasPermission(staff.role, 'farmers.view');
   return (
     <>
       <h1 className="text-2xl font-bold">Hello, {staff.name}</h1>
-      {canSeeWork ? (
-        <Work canOpenTickets={hasPermission(staff.role, 'tickets.handle')} />
-      ) : (
+      {canSeeMilk && <Milk />}
+      {canSeeWork && <Work canOpenTickets={hasPermission(staff.role, 'tickets.handle')} />}
+      {!canSeeWork && !canSeeMilk && (
         <p className="mt-2 text-muted-foreground">
           Your account is ready. The screens for your role will appear in the menu above.
         </p>
       )}
       {hasPermission(staff.role, 'sales.view') && <SalesSummary />}
     </>
+  );
+}
+
+/** What is waiting at the collection point, for everyone who works with milk. */
+function Milk() {
+  const { data } = useMilkOverview();
+  if (!data) return null;
+  const { waiting, held, days, expiringDocuments } = data;
+  const today = businessDate(new Date());
+  const short = days.flatMap(({ date, neededMl, acceptedMl }) =>
+    neededMl !== null && neededMl > acceptedMl ? [{ date, ml: neededMl - acceptedMl }] : [],
+  );
+  return (
+    <section className="mt-6" aria-labelledby="milk-heading">
+      <h2 id="milk-heading" className="text-lg font-semibold">
+        Milk
+      </h2>
+      <ul className="mt-2 space-y-1">
+        <li>
+          <Link to="/collections?status=RECORDED" className="underline">
+            {waiting === 1 ? '1 collection' : `${waiting} collections`} waiting for a decision
+          </Link>
+        </li>
+        {held > 0 && (
+          <li>
+            <Link to="/collections?status=HELD" className="underline">
+              {held === 1 ? '1 collection' : `${held} collections`} on hold
+            </Link>
+          </li>
+        )}
+        {short.map(({ date, ml }) => (
+          <li key={date} className="text-destructive">
+            <Link to="/collections" className="underline">
+              {formatQuantity(ml, 'ML')} still short for {formatDate(date)}
+            </Link>
+          </li>
+        ))}
+        {expiringDocuments.map(({ farmerId, farmerName, label, expiresOn }) => (
+          <li key={`${farmerId} ${label} ${expiresOn}`} className="text-destructive">
+            <Link to={`/farmers/${farmerId}`} className="underline">
+              {farmerName}: {label} {expiresOn < today ? 'expired on' : 'expires on'}{' '}
+              {formatDate(expiresOn)}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

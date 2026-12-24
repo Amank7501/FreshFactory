@@ -36,6 +36,16 @@ export function formatDate(date: string): string {
   }).format(new Date(date));
 }
 
+/** With the year, for records that are read long afterwards. */
+export function formatFullDate(date: string): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(date));
+}
+
 export function formatInstant(instant: string | Date): string {
   return new Intl.DateTimeFormat('en-IN', {
     weekday: 'short',

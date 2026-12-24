@@ -1,7 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  collectionSettingsSchema,
   deliverySettingsSchema,
   orderSettingsSchema,
+  type CollectionSettings,
   type DeliverySettings,
   supportSettingsSchema,
   type OrderSettings,
@@ -44,6 +46,18 @@ const DEFAULT_SUBSCRIPTIONS: SubscriptionSettings = {
   maxMissed: 3,
   maxPauseDays: 60,
   bufferPercent: 5,
+};
+
+const COLLECTION = 'collection_settings';
+/** The limits decide whether milk is safe to use, so there is no default for them. */
+const DEFAULT_COLLECTION: CollectionSettings = {
+  maxTemperature: null,
+  minFat: null,
+  maxFat: null,
+  minSnf: null,
+  maxSnf: null,
+  periodDays: 10,
+  documentWarningDays: 30,
 };
 
 @Injectable()
@@ -120,6 +134,23 @@ export class SettingsService {
         key: SUBSCRIPTIONS,
         value: next,
         description: 'Balance limits, low balance rules, longest pause and milk buffer',
+      });
+    }
+    return next;
+  }
+
+  async getCollection(): Promise<CollectionSettings> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: COLLECTION } });
+    return collectionSettingsSchema.safeParse(row?.value).data ?? DEFAULT_COLLECTION;
+  }
+
+  async updateCollection(actor: Actor, next: CollectionSettings): Promise<CollectionSettings> {
+    const changes = changedFields(await this.getCollection(), next);
+    if (changes) {
+      await this.save(actor, 'milk.settings_updated', 'Milk settings', changes, {
+        key: COLLECTION,
+        value: next,
+        description: 'Limits for accepting milk, settlement period and document warning',
       });
     }
     return next;

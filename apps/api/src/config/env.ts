@@ -21,6 +21,10 @@ const envSchema = z
     SMTP_URL: z.url({ protocol: /^smtps?$/, error: 'must be an SMTP URL' }),
     EMAIL_FROM: z.string().min(3),
     MEDIA_DIR: z.string().min(1).default('media'),
+    /** Encrypts farmers' bank details. Without it they cannot be saved. */
+    DATA_SECRET: optionalText.pipe(
+      z.string().min(32, 'must have at least 32 characters').optional(),
+    ),
     PAYMENT_PROVIDER: z.enum(['none', 'test', 'razorpay']).default('none'),
     /** Plans and adding money. Off in production until someone turns it on there. */
     PREPAID_BALANCE: z.enum(['on', 'off']).optional(),
@@ -71,6 +75,9 @@ const envSchema = z
     }
     if (env.AUTH_SECRET.startsWith('development-only')) {
       ctx.addIssue({ code: 'custom', path: ['AUTH_SECRET'], message: 'needs a real secret' });
+    }
+    if (env.DATA_SECRET?.startsWith('development-only')) {
+      ctx.addIssue({ code: 'custom', path: ['DATA_SECRET'], message: 'needs a real secret' });
     }
     for (const key of ['CUSTOMER_APP_URL', 'ADMIN_APP_URL'] as const) {
       if (!env[key].startsWith('https:')) {

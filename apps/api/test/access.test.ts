@@ -108,6 +108,16 @@ const support = [
   'PUT /admin/subscriptions/some-id/deliveries/some-date',
   'POST /admin/customers/some-id/balance/returns',
 ];
+const viewFarmers = [
+  'GET /admin/farmers',
+  'GET /admin/farmers/some-id',
+  'GET /admin/collections',
+  'GET /admin/collections/summary',
+  'GET /admin/collections/overview',
+  'GET /admin/collections/some-id',
+  'GET /admin/collection-settings',
+];
+const recordMilk = ['POST /admin/collections', 'PUT /admin/collections/some-id'];
 const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
   OPERATIONS_MANAGER: [
     ...viewOnly,
@@ -121,9 +131,24 @@ const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
     'PUT /admin/products/some-id/daily-limits/some-date',
     'PUT /admin/slots/some-id/exceptions/some-date',
     'DELETE /admin/slots/some-id/exceptions/some-date',
+    ...viewFarmers,
+    ...recordMilk,
+    'POST /admin/farmers',
+    'PUT /admin/farmers/some-id',
+    'POST /admin/farmers/some-id/documents',
+    'GET /admin/farmers/some-id/documents/some-documentId',
+    'PUT /admin/farmers/some-id/documents/some-documentId/check',
+    'DELETE /admin/farmers/some-id/documents/some-documentId',
+    'GET /admin/farmers/some-id/account',
+    'GET /admin/settlements',
+    'GET /admin/settlements/some-id',
+    'POST /admin/settlements',
+    'DELETE /admin/settlements/some-id',
+    'POST /admin/settlements/some-id/adjustments',
+    'DELETE /admin/settlements/some-id/adjustments/some-adjustmentId',
   ],
   SUPPORT: [...viewOnly, ...support],
-  QC_OPERATOR: [],
+  QC_OPERATOR: [...viewFarmers, ...recordMilk, 'POST /admin/collections/some-id/decision'],
   DELIVERY_PARTNER: [],
 };
 

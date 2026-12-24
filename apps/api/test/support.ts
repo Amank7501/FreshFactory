@@ -25,6 +25,7 @@ export const testEnv = {
   ADMIN_APP_URL: ADMIN_APP,
   MEDIA_DIR: join(tmpdir(), 'freshfactory-test-media'),
   AUTH_SECRET: 'test-only-secret-that-is-long-enough',
+  DATA_SECRET: 'test-only-data-secret-that-is-long',
   SMTP_URL: 'smtp://localhost:1',
   EMAIL_FROM: 'test@example.com',
   TRUST_PROXY_HOPS: '1',
@@ -45,12 +46,12 @@ export class Browser {
     public origin: string,
   ) {}
 
-  async upload(path: string, file: Buffer, alt: string): Promise<Response> {
+  async upload(path: string, file: Buffer, fields: Record<string, string>): Promise<Response> {
     return request(this.app.getHttpServer())
       .post(`/api/v1${path}`)
       .set('origin', this.origin)
       .set('cookie', this.cookieHeader())
-      .field('alt', alt)
+      .field(fields)
       .attach('file', file, '../../evil.html');
   }
 

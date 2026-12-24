@@ -5,6 +5,7 @@ export * from './common.js';
 export * from './customer.js';
 export * from './delivery.js';
 export * from './errors.js';
+export * from './farmers.js';
 export * from './health.js';
 export * from './money-and-units.js';
 export * from './operations.js';

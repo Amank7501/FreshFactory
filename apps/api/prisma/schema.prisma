@@ -170,6 +170,14 @@ model Staff {
   returnDecisions BalanceReturn[] @relation("ReturnDecidedBy")
   supplyPlans     SupplyPlan[]
 
+  farmerDocuments       FarmerDocument[]       @relation("DocumentUploadedBy")
+  checkedDocuments      FarmerDocument[]       @relation("DocumentCheckedBy")
+  milkEvents            MilkCollectionEvent[]
+  preparedSettlements   FarmerSettlement[]     @relation("SettlementPreparedBy")
+  approvedSettlements   FarmerSettlement[]     @relation("SettlementApprovedBy")
+  paidSettlements       FarmerSettlement[]     @relation("SettlementPaidBy")
+  settlementAdjustments SettlementAdjustment[]
+
   @@map("staff")
 }
 
@@ -1006,4 +1014,264 @@ model SupplyPlanLine {
 
   @@id([planId, productId])
   @@map("supply_plan_line")
+}
+
+// ---- Farmers and milk collection ----
+// Fat and SNF are hundredths of a percent, and temperatures are tenths of a degree.
+
+model Farmer {
+  id             String    @id @default(uuid())
+  name           String
+  phone          String
+  farmName       String    @default("") @map("farm_name")
+  location       String
+  cows           Int       @default(0)
+  buffaloes      Int       @default(0)
+  dailySupplyMl  Int?      @map("daily_supply_ml")
+  agreementFrom  DateTime? @map("agreement_from") @db.Date
+  agreementUntil DateTime? @map("agreement_until") @db.Date
+  notes          String    @default("")
+  active         Boolean   @default(true)
+  createdAt      DateTime  @map("created_at") @db.Timestamptz(3)
+
+  paymentDetails FarmerPaymentDetail?
+  documents      FarmerDocument[]
+  rates          FarmerRate[]
+  collections    MilkCollection[]
+  settlements    FarmerSettlement[]
+  ledger         FarmerLedgerEntry[]
+
+  @@map("farmer")
+}
+
+/// Encrypted by the API. Without its key, nobody can read this from the database.
+model FarmerPaymentDetail {
+  farmerId  String   @id @map("farmer_id")
+  farmer    Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  encrypted String
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+
+  @@map("farmer_payment_detail")
+}
+
+enum FarmerDocumentType {
+  AGREEMENT
+  LICENCE
+  TEST_REPORT
+  OTHER
+
+  @@map("farmer_document_type")
+}
+
+/// Private files. Checked means that a staff member read it, not that an authority confirmed it.
+model FarmerDocument {
+  id           String             @id @default(uuid())
+  farmerId     String             @map("farmer_id")
+  farmer       Farmer             @relation(fields: [farmerId], references: [id], onDelete: Restrict)
+  type         FarmerDocumentType
+  label        String
+  fileKey      String             @unique @map("file_key")
+  isPdf        Boolean            @map("is_pdf")
+  expiresOn    DateTime?          @map("expires_on") @db.Date
+  uploadedById String             @map("uploaded_by_id")
+  uploadedBy   Staff              @relation("DocumentUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+  uploadedAt   DateTime           @map("uploaded_at") @db.Timestamptz(3)
+  checkedById  String?            @map("checked_by_id")
+  checkedBy    Staff?             @relation("DocumentCheckedBy", fields: [checkedById], references: [id], onDelete: Restrict)
+
+  @@index([farmerId])
+  @@index([expiresOn])
+  @@map("farmer_document")
+}
+
+/// The latest rate that has started applies.
+model FarmerRate {
+  farmerId     String   @map("farmer_id")
+  farmer       Farmer   @relation(fields: [farmerId], references: [id], onDelete: Restrict)
+  startsOn     DateTime @map("starts_on") @db.Date
+  basePaise    Int      @map("base_paise")
+  standardFat  Int      @map("standard_fat")
+  standardSnf  Int      @map("standard_snf")
+  fatStepPaise Int      @map("fat_step_paise")
+  snfStepPaise Int      @map("snf_step_paise")
+
+  @@id([farmerId, startsOn])
+  @@map("farmer_rate")
+}
+
+enum MilkSession {
+  MORNING
+  EVENING
+
+  @@map("milk_session")
+}
+
+enum CollectionStatus {
+  RECORDED
+  ACCEPTED
+  HELD
+  REJECTED
+
+  @@map("collection_status")
+}
+
+/// Milk from one farmer, always kept whole. It cannot change once a settlement has paid for it.
+model MilkCollection {
+  id          String           @id @default(uuid())
+  number      String           @unique
+  requestKey  String           @unique @map("request_key")
+  farmerId    String           @map("farmer_id")
+  farmer      Farmer           @relation(fields: [farmerId], references: [id], onDelete: Restrict)
+  status      CollectionStatus @default(RECORDED)
+  /// Goes up with every change, so two people cannot overwrite each other.
+  version     Int              @default(1)
+  session     MilkSession
+  date        DateTime         @db.Date
+  minute      Int
+  quantityMl  Int              @map("quantity_ml")
+  place       String
+  container   String           @default("")
+  temperature Int?
+  fat         Int?
+  snf         Int?
+  notes       String           @default("")
+  /// The delivery date this milk is meant for.
+  forDate     DateTime         @map("for_date") @db.Date
+
+  events MilkCollectionEvent[]
+  line   SettlementLine?
+
+  @@index([farmerId, date])
+  @@index([status, date])
+  @@index([forDate])
+  @@map("milk_collection")
+}
+
+enum CollectionEventType {
+  RECORDED
+  CORRECTED
+  ACCEPTED
+  HELD
+  REJECTED
+
+  @@map("collection_event_type")
+}
+
+/// The history of one collection. A trigger rejects updates and deletes.
+model MilkCollectionEvent {
+  id           BigInt              @id @default(autoincrement())
+  collectionId String              @map("collection_id")
+  collection   MilkCollection      @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  type         CollectionEventType
+  staffId      String              @map("staff_id")
+  staff        Staff               @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  at           DateTime            @db.Timestamptz(3)
+  reason       String?
+  before       Json?
+  after        Json?
+
+  @@index([collectionId])
+  @@map("milk_collection_event")
+}
+
+enum SettlementStatus {
+  DRAFT
+  APPROVED
+  PAID
+
+  @@map("settlement_status")
+}
+
+/// A draft is worked out each time it is opened. Approving saves its lines and total.
+model FarmerSettlement {
+  id           String           @id @default(uuid())
+  number       String           @unique
+  farmerId     String           @map("farmer_id")
+  farmer       Farmer           @relation(fields: [farmerId], references: [id], onDelete: Restrict)
+  status       SettlementStatus @default(DRAFT)
+  from         DateTime         @map("from_date") @db.Date
+  to           DateTime         @map("to_date") @db.Date
+  totalPaise   Int?             @map("total_paise")
+  createdAt    DateTime         @map("created_at") @db.Timestamptz(3)
+  preparedById String           @map("prepared_by_id")
+  preparedBy   Staff            @relation("SettlementPreparedBy", fields: [preparedById], references: [id], onDelete: Restrict)
+  approvedById String?          @map("approved_by_id")
+  approvedBy   Staff?           @relation("SettlementApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt   DateTime?        @map("approved_at") @db.Timestamptz(3)
+  paidById     String?          @map("paid_by_id")
+  paidBy       Staff?           @relation("SettlementPaidBy", fields: [paidById], references: [id], onDelete: Restrict)
+  paidOn       DateTime?        @map("paid_on") @db.Date
+  reference    String?
+
+  lines       SettlementLine[]
+  adjustments SettlementAdjustment[]
+  ledger      FarmerLedgerEntry[]
+
+  @@index([farmerId])
+  @@index([status, createdAt])
+  @@map("farmer_settlement")
+}
+
+/// Its own copy of every figure. The collection is the key, so milk can be paid for only once.
+model SettlementLine {
+  collectionId String           @id @map("collection_id")
+  collection   MilkCollection   @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  settlementId String           @map("settlement_id")
+  settlement   FarmerSettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  number       String
+  date         DateTime         @db.Date
+  session      MilkSession
+  quantityMl   Int              @map("quantity_ml")
+  fat          Int
+  snf          Int
+  rateStartsOn DateTime         @map("rate_starts_on") @db.Date
+  basePaise    Int              @map("base_paise")
+  standardFat  Int              @map("standard_fat")
+  standardSnf  Int              @map("standard_snf")
+  fatStepPaise Int              @map("fat_step_paise")
+  snfStepPaise Int              @map("snf_step_paise")
+  pricePaise   Int              @map("price_paise")
+  amountPaise  Int              @map("amount_paise")
+
+  @@index([settlementId])
+  @@map("settlement_line")
+}
+
+model SettlementAdjustment {
+  id           String           @id @default(uuid())
+  settlementId String           @map("settlement_id")
+  settlement   FarmerSettlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  amountPaise  Int              @map("amount_paise")
+  reason       String
+  staffId      String           @map("staff_id")
+  staff        Staff            @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  createdAt    DateTime         @map("created_at") @db.Timestamptz(3)
+
+  @@index([settlementId])
+  @@map("settlement_adjustment")
+}
+
+enum FarmerEntryType {
+  MILK
+  ADJUSTMENT
+  PAYMENT
+
+  @@map("farmer_entry_type")
+}
+
+/// Separate from customer money. What is owed to a farmer is the sum. A trigger rejects changes.
+model FarmerLedgerEntry {
+  id           BigInt           @id @default(autoincrement())
+  farmerId     String           @map("farmer_id")
+  farmer       Farmer           @relation(fields: [farmerId], references: [id], onDelete: Restrict)
+  settlementId String           @map("settlement_id")
+  settlement   FarmerSettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  type         FarmerEntryType
+  /// Positive when it is owed to the farmer.
+  amountPaise  Int              @map("amount_paise")
+  createdAt    DateTime         @map("created_at") @db.Timestamptz(3)
+
+  @@unique([settlementId, type])
+  @@index([farmerId])
+  @@map("farmer_ledger_entry")
 }

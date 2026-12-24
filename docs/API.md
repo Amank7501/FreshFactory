@@ -32,6 +32,11 @@ Base path: `/api/v1`. Interactive docs run at `/api/docs`, except in production.
 | `/admin/subscriptions`, `/admin/subscription-settings`                                      | Plan search, changes for a customer, and plan and balance settings |
 | `/admin/customers/:id/balance`, `/admin/balance-returns`                                    | Balances, corrections, and requests to return unused money         |
 | `/admin/demand`, `/admin/supply-plans`, `/admin/products/:id/milk`                          | What is needed for a date, the milk for it, and confirming it      |
+| `/admin/farmers`, with `/documents`, `/rates`, `/account` and `/payment-details`            | Farmers, their files, prices, money and encrypted bank details     |
+| `/admin/collections`, with `/decision`                                                      | Recording, correcting and deciding about milk                      |
+| `/admin/collections/summary`, `/admin/collections/overview`                                 | Litres by farmer and date, and milk needed, accepted and waiting   |
+| `/admin/collection-settings`                                                                | Limits for accepting milk, settlement period and document warning  |
+| `/admin/settlements`, with `/adjustments`, `/approve` and `/pay`                            | Paying farmers for accepted milk                                   |
 | `/admin/customers`                                                                          | Customer search and details                                        |
 | `/admin/dashboard`, `/admin/sales`                                                          | Work to do, and sales totals                                       |
 | `GET /staff/me`                                                                             | Signed-in staff member                                             |

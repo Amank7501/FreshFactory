@@ -29,6 +29,13 @@ import { AdminDeliveryService } from './delivery/admin-delivery.service.js';
 import { DeliveryController } from './delivery/delivery.controller.js';
 import { DeliveryService } from './delivery/delivery.service.js';
 import { createSmtpSender, EMAIL_SENDER, type EmailSender } from './email/email-sender.js';
+import { CollectionsController } from './farmers/collections.controller.js';
+import { CollectionsService } from './farmers/collections.service.js';
+import { FarmerDocumentsService } from './farmers/farmer-documents.service.js';
+import { FarmersController } from './farmers/farmers.controller.js';
+import { FarmersService } from './farmers/farmers.service.js';
+import { SettlementsController } from './farmers/settlements.controller.js';
+import { SettlementsService } from './farmers/settlements.service.js';
 import { createLocalStorage, FILE_STORAGE } from './files/file-storage.js';
 import { MediaController } from './files/media.controller.js';
 import { HealthController } from './health/health.controller.js';
@@ -101,6 +108,9 @@ export class AppModule {
         BalanceController,
         AdminBalanceController,
         SupplyController,
+        FarmersController,
+        CollectionsController,
+        SettlementsController,
         NotificationsController,
         WebhookController,
       ],
@@ -138,6 +148,10 @@ export class AppModule {
         PlanWorkService,
         BalanceService,
         SupplyService,
+        FarmersService,
+        FarmerDocumentsService,
+        CollectionsService,
+        SettlementsService,
         NotificationsService,
         MaintenanceService,
       ],

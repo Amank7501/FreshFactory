@@ -71,6 +71,28 @@ These are the rules the software must enforce.
 - A product without a milk figure is listed as missing, never counted as zero.
 - Supply is confirmed only after the cutoff, once every plan delivery is handled. A correction needs a reason.
 
+## Farmers and milk collection
+
+- Each collection has its own number, comes from one farmer and is never mixed or split.
+- New milk waits for a decision. Only accepted milk counts as usable and is paid for.
+- Accepting needs litres, temperature, fat and SNF (milk solids other than fat), all inside the limits. Outside them, milk can only be held or rejected.
+- There are no default limits. Until an Owner/Admin sets them, milk can be recorded but not accepted.
+- Holding, rejecting and changing a decision need a reason.
+- A correction needs a reason and keeps the old values. Changed litres, readings or dates need a new decision. Adding a missing reading needs no reason.
+- An inactive farmer cannot bring new milk. Past records and unpaid money stay.
+- Milk is matched to the delivery date it is for, and compared with that date's confirmed supply plans.
+- A document marked as checked was read by a staff member. The app does not confirm it with any authority.
+
+## Paying farmers
+
+- Price per litre = base price + fat difference x fat step + SNF difference x SNF step. Differences are counted in steps of 0.1 from the farmer's standard. With both steps at zero, the price is flat.
+- The price is rounded to the nearest paisa and is never below zero. The amount is accepted litres times that price, rounded the same way.
+- The latest rate that has started on the collection date applies.
+- A settlement includes every accepted, unsettled collection up to its last day, also from before its first day, so milk accepted late is not forgotten.
+- A farmer has one draft at a time. Corrections need a reason, and the total cannot be below zero.
+- Approving saves every figure and locks the milk. Later mistakes are corrected in the next settlement.
+- Milk is never in two settlements. The payment is made outside the app and recorded with its reference.
+
 ## Quality and stock
 
 - Rejected, held, expired or unreleased stock can never be allocated to an order.
@@ -84,6 +106,9 @@ These are the rules the software must enforce.
 - Staff join only by invitation and must use two-step verification.
 - Deactivating someone, changing their role or resetting their 2FA signs them out at once.
 - Owner/Admin manages products, prices and areas. Operations Manager can change daily limits and single dates. Support can only view them. Both can view orders, customers, plans and balances, handle tickets, skip, pause or cancel a plan with a reason, and ask for unused money to be returned. Operations Manager can also prepare orders, send replacements and plan supply.
+- Owner/Admin, Operations Manager and QC Operator see farmers and record milk. Only Owner/Admin and QC Operator decide about it. One person may do both, and both names are kept.
+- Owner/Admin and Operations Manager change farmers, open their documents and prepare settlements. Only an Owner/Admin sets rates and limits, approves and marks as paid.
+- Only an Owner/Admin sees a farmer's bank or UPI details. Each look and change is recorded, without the values.
 - There is always at least one active Owner/Admin.
 - Staff account changes are recorded with a reason. Product and delivery changes are recorded too. Records cannot be erased.
 - Customers see only their own data, and delivery partners only their assigned stops.

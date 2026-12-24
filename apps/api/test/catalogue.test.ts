@@ -176,7 +176,9 @@ describe('photos', () => {
     const product = await publishedProduct();
     const input = await photo();
     expect(input.includes('hidden-owner-details')).toBe(true);
-    const upload = await owner.upload(`/admin/products/${product.id}/images`, input, 'Milk bottle');
+    const upload = await owner.upload(`/admin/products/${product.id}/images`, input, {
+      alt: 'Milk bottle',
+    });
     expect(upload.status).toBe(201);
     const [image] = (await publicGet(product.slug)).body.images;
     expect(image).toMatchObject({ alt: 'Milk bottle', width: 1200, height: 600 });
@@ -195,7 +197,7 @@ describe('photos', () => {
 
   it('refuse other files, damaged photos and very large files', async () => {
     const { id } = await createProduct();
-    const send = (file: Buffer) => owner.upload(`/admin/products/${id}/images`, file, 'x');
+    const send = (file: Buffer) => owner.upload(`/admin/products/${id}/images`, file, { alt: 'x' });
     expect((await send(Buffer.from('<script>alert(1)</script>'))).status).toBe(400);
     expect(
       (await send(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="5" height="5"/>')))
@@ -203,9 +205,9 @@ describe('photos', () => {
     ).toBe(400);
     expect((await send((await photo()).subarray(0, 3000))).status).toBe(400);
     expect((await send(Buffer.alloc(9 * 1024 * 1024))).status).toBe(413);
-    expect((await manager.upload(`/admin/products/${id}/images`, await photo(), 'x')).status).toBe(
-      403,
-    );
+    expect(
+      (await manager.upload(`/admin/products/${id}/images`, await photo(), { alt: 'x' })).status,
+    ).toBe(403);
   });
 
   it('cannot be used to read other files', async () => {

@@ -1,5 +1,7 @@
 import {
   auditEventSchema,
+  collectionStatusLabels,
+  documentTypeLabels,
   formatInstant,
   formatMinutes,
   formatPaise,
@@ -12,6 +14,8 @@ import {
   subscriptionStatusLabels,
   ticketStatusLabels,
   type AuditEvent,
+  type CollectionStatus,
+  type FarmerDocumentType,
   type OrderStatus,
   type ProductStatus,
   type SubscriptionStatus,
@@ -20,6 +24,7 @@ import {
 import { apiGet, Button, LoadError, Loading } from '@freshfactory/ui';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { milkFieldLabels, showMilkField } from '../milk.js';
 import { weekdayNames } from '../weekdays.js';
 
 const actionLabels: Record<string, string> = {
@@ -68,8 +73,30 @@ const actionLabels: Record<string, string> = {
   'balance.return_declined': 'Declined returning balance money to',
   'supply.confirmed': 'Confirmed supply for',
   'product.milk_changed': 'Changed the milk figure of',
+  'farmer.created': 'Added',
+  'farmer.updated': 'Changed',
+  'farmer.payment_details_viewed': 'Looked at the payment details of',
+  'farmer.payment_details_changed': 'Changed the payment details of',
+  'farmer.document_added': 'Added a document to',
+  'farmer.document_checked': 'Marked a document as checked for',
+  'farmer.document_unchecked': 'Marked a document as not checked for',
+  'farmer.document_removed': 'Deleted a document of',
+  'farmer.rate_set': 'Set a rate for',
+  'farmer.rate_removed': 'Deleted a rate of',
+  'milk.corrected': 'Corrected collection',
+  'milk.accepted': 'Accepted collection',
+  'milk.held': 'Held collection',
+  'milk.rejected': 'Rejected collection',
+  'milk.settings_updated': 'Changed',
+  'settlement.created': 'Prepared settlement',
+  'settlement.deleted': 'Deleted draft settlement',
+  'settlement.adjusted': 'Added a correction to settlement',
+  'settlement.adjustment_removed': 'Removed a correction from settlement',
+  'settlement.approved': 'Approved settlement',
+  'settlement.paid': 'Marked as paid settlement',
 };
 const fieldLabels: Record<string, string> = {
+  ...milkFieldLabels,
   role: 'Role',
   active: 'Active',
   twoFactorEnabled: '2FA',
@@ -125,10 +152,41 @@ const fieldLabels: Record<string, string> = {
   milkMlPerMeasure: 'Milk in ml',
   milkMl: 'Milk',
   version: 'Version',
+  phone: 'Phone',
+  farmName: 'Farm name',
+  location: 'Location',
+  cows: 'Cows',
+  buffaloes: 'Buffaloes',
+  dailySupplyMl: 'Usual daily supply',
+  agreementFrom: 'Agreement from',
+  agreementUntil: 'Agreement until',
+  type: 'Type',
+  startsOn: 'Starts',
+  basePaise: 'Price per litre',
+  standardFat: 'Standard fat',
+  standardSnf: 'Standard SNF',
+  fatStepPaise: 'For 0.1 fat',
+  snfStepPaise: 'For 0.1 SNF',
+  maxTemperature: 'Highest temperature',
+  minFat: 'Lowest fat',
+  maxFat: 'Highest fat',
+  minSnf: 'Lowest SNF',
+  maxSnf: 'Highest SNF',
+  periodDays: 'Settlement period in days',
+  documentWarningDays: 'Days to warn before a document expires',
+  from: 'From',
+  to: 'To',
+  collections: 'Collections',
+  totalPaise: 'Total',
+  paidOn: 'Paid on',
+  reference: 'Reference',
+  reason: 'Reason',
 };
 
 function show(key: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return 'none';
+  const milkField = showMilkField(key, value);
+  if (milkField !== null) return milkField;
   if (key.endsWith('Paise')) return formatPaise(Number(value));
   if (key === 'milkMl') return formatQuantity(Number(value), 'ML');
   if (key === 'planStatus') {
@@ -139,7 +197,14 @@ function show(key: string, value: unknown): string {
   if (key === 'weekdays') return (value as number[]).map((day) => weekdayNames[day]).join(', ');
   if (key === 'orderStatus') return orderStatusLabels[value as OrderStatus] ?? String(value);
   if (key === 'ticketStatus') return ticketStatusLabels[value as TicketStatus] ?? String(value);
-  if (key === 'status') return productStatusLabels[value as ProductStatus] ?? String(value);
+  if (key === 'status') {
+    return (
+      productStatusLabels[value as ProductStatus] ??
+      collectionStatusLabels[value as CollectionStatus] ??
+      String(value)
+    );
+  }
+  if (key === 'type') return documentTypeLabels[value as FarmerDocumentType] ?? String(value);
   if (Array.isArray(value)) return value.join(', ') || 'none';
   const role = staffRoleSchema.safeParse(value);
   if (role.success) return staffRoleLabels[role.data];
@@ -148,11 +213,12 @@ function show(key: string, value: unknown): string {
 }
 
 function changesIn({ before, after }: AuditEvent): string[] {
-  return Object.entries(after ?? {})
-    .filter(([key, value]) => JSON.stringify(before?.[key]) !== JSON.stringify(value))
+  // Something deleted has only earlier values.
+  return Object.entries(after ?? before ?? {})
+    .filter(([key, value]) => !after || JSON.stringify(before?.[key]) !== JSON.stringify(value))
     .map(([key, value]) => {
       const label = fieldLabels[key] ?? key;
-      return before
+      return after && before && key in before
         ? `${label}: ${show(key, before[key])} to ${show(key, value)}`
         : `${label}: ${show(key, value)}`;
     });
@@ -196,12 +262,12 @@ export function AuditPage() {
                 <span className="font-medium">{event.actorName ?? 'Server command'}</span>
                 {': '}
                 {actionLabels[event.action] ?? event.action}{' '}
-                {event.entityType === 'customer' ? (
+                {event.entityType === 'customer' || event.entityType === 'farmer' ? (
                   <Link
-                    to={`/customers/${event.entityId}`}
+                    to={`/${event.entityType}s/${event.entityId}`}
                     className="font-semibold text-primary underline"
                   >
-                    a customer
+                    a {event.entityType}
                   </Link>
                 ) : (
                   event.entityLabel

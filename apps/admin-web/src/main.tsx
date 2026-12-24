@@ -8,6 +8,13 @@ import './index.css';
 import { PlainLayout, StaffLayout } from './layout.js';
 import { AcceptInvitationPage } from './pages/accept-invitation.js';
 import { AuditPage } from './pages/audit.js';
+import { CollectionPage, CorrectCollectionPage, NewCollectionPage } from './pages/collection.js';
+import { CollectionsPage, MilkSummaryPage } from './pages/collections.js';
+import { FarmerPage } from './pages/farmer.js';
+import { EditFarmerPage, NewFarmerPage } from './pages/farmer-form.js';
+import { FarmersPage } from './pages/farmers.js';
+import { SettlementPage } from './pages/settlement.js';
+import { SettlementsPage } from './pages/settlements.js';
 import { BalanceReturnsPage } from './pages/balance-returns.js';
 import { DeliveryAreaPage, NewDeliveryAreaPage } from './pages/delivery-area.js';
 import { DeliveryPage } from './pages/delivery.js';
@@ -89,6 +96,37 @@ const router = createBrowserRouter([
           {
             element: <RequirePermission permission="supply.plan" />,
             children: [{ path: '/demand', element: <DemandPage /> }],
+          },
+          {
+            element: <RequirePermission permission="farmers.view" />,
+            children: [
+              { path: '/farmers', element: <FarmersPage /> },
+              { path: '/farmers/:id', element: <FarmerPage /> },
+              { path: '/collections', element: <CollectionsPage /> },
+              { path: '/collections/summary', element: <MilkSummaryPage /> },
+              { path: '/collections/:id', element: <CollectionPage /> },
+            ],
+          },
+          {
+            element: <RequirePermission permission="milk.record" />,
+            children: [
+              { path: '/collections/new', element: <NewCollectionPage /> },
+              { path: '/collections/:id/correct', element: <CorrectCollectionPage /> },
+            ],
+          },
+          {
+            element: <RequirePermission permission="farmers.manage" />,
+            children: [
+              { path: '/farmers/new', element: <NewFarmerPage /> },
+              { path: '/farmers/:id/edit', element: <EditFarmerPage /> },
+            ],
+          },
+          {
+            element: <RequirePermission permission="settlements.prepare" />,
+            children: [
+              { path: '/settlements', element: <SettlementsPage /> },
+              { path: '/settlements/:id', element: <SettlementPage /> },
+            ],
           },
           {
             element: <RequirePermission permission="catalogue.view" />,

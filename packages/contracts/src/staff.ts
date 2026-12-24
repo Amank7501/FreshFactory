@@ -49,6 +49,19 @@ export const permissions = [
   /** Seeing demand, setting milk figures and confirming supply plans. */
   'supply.plan',
   'balance.adjust',
+  /** Seeing farmers and milk collections, without documents, rates or payment details. */
+  'farmers.view',
+  /** Changing farmers and opening their documents. */
+  'farmers.manage',
+  'milk.record',
+  /** Accepting, holding or rejecting milk. */
+  'milk.decide',
+  /** Seeing rates and settlements, and preparing a settlement. */
+  'settlements.prepare',
+  /** Setting rates and acceptance limits, approving settlements and marking them as paid. */
+  'settlements.approve',
+  /** Seeing and changing a farmer's bank or UPI details. */
+  'farmers.payment',
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -66,8 +79,12 @@ const permissionsByRole: Record<StaffRole, readonly Permission[]> = {
     'tickets.handle',
     'plans.change',
     'supply.plan',
+    'farmers.view',
+    'farmers.manage',
+    'milk.record',
+    'settlements.prepare',
   ],
-  QC_OPERATOR: [],
+  QC_OPERATOR: ['farmers.view', 'milk.record', 'milk.decide'],
   DELIVERY_PARTNER: [],
   SUPPORT: [
     'customer.view',

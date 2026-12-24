@@ -18,6 +18,7 @@ export const apiEnv = {
   CUSTOMER_APP_URL: customerUrl,
   ADMIN_APP_URL: adminUrl,
   AUTH_SECRET: 'browser-tests-only-secret-0123456789',
+  DATA_SECRET: 'browser-tests-only-data-secret-012345',
   // Lets each test act as a different network address, so login limits do not mix.
   TRUST_PROXY_HOPS: '1',
   MEDIA_DIR: join(tmpdir(), 'freshfactory-e2e-media'),

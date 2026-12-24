@@ -52,6 +52,10 @@ Uploaded photos are kept in `apps/api/media`, which Git ignores. Set `MEDIA_DIR`
 
 With the settings in `.env.example`, orders use a pretend payment page and no money moves. To use Razorpay test mode, follow [the payments guide](docs/PAYMENTS.md). It also covers plans paid from a prepaid balance.
 
+### Farmers and milk
+
+Before milk can be accepted, an Owner/Admin sets the limits at the bottom of the Collection page. Saving a farmer's bank or UPI details also needs `DATA_SECRET` in `apps/api/.env`; copy it from `.env.example`.
+
 ### Google login
 
 Optional, and hidden until its keys are set. Follow [the Google login guide](docs/GOOGLE_LOGIN.md).

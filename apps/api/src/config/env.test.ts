@@ -44,6 +44,15 @@ describe('parseEnv', () => {
   });
 });
 
+it('accepts no data secret, but not a weak one', () => {
+  expect(parseEnv(valid).DATA_SECRET).toBeUndefined();
+  expect(() => parseEnv({ ...valid, DATA_SECRET: 'short' })).toThrow('DATA_SECRET');
+  const production = { ...valid, NODE_ENV: 'production' };
+  expect(() =>
+    parseEnv({ ...production, DATA_SECRET: 'development-only-data-secret-change-me' }),
+  ).toThrow('DATA_SECRET');
+});
+
 describe('payment settings', () => {
   const problemsOf = (change: Record<string, string>) => {
     try {

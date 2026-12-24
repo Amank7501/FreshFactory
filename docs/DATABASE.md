@@ -33,11 +33,20 @@ PostgreSQL 17, managed with Prisma 7 migrations in `apps/api/prisma/migrations`.
 | `subscription`, `subscription_delivery`                   | Plans, and one row per plan and date with its state and any problem                                                       |
 | `top_up`, `balance_return`                                | Money being added to a balance, and requests to return it                                                                 |
 | `supply_plan`, `supply_plan_line`                         | Confirmed demand and milk, one version per confirmation                                                                   |
+| `farmer`, `farmer_rate`                                   | Farmers, and their price history; the latest rate that has started applies                                                |
+| `farmer_payment_detail`                                   | Bank or UPI details, encrypted by the API                                                                                 |
+| `farmer_document`                                         | Private files, their expiry and who checked them                                                                          |
+| `milk_collection`, `milk_collection_event`                | Milk from one farmer with its readings, and its history, which cannot be edited                                           |
+| `farmer_settlement`, `settlement_adjustment`              | A period to pay, and its corrections                                                                                      |
+| `settlement_line`                                         | A copy of every figure of one collection; it cannot be edited                                                             |
+| `farmer_ledger_entry`                                     | Money owed and paid to farmers; it cannot be edited                                                                       |
 | `rate_limit`, `action_limit`                              | Login limits per network address and per email                                                                            |
 
 Phone numbers are stored as `+91XXXXXXXXXX`. They are not unique, because they are not verified and a family may share one.
 
 Sizes and daily limits are whole numbers in the product's unit: millilitres, grams or pieces. Slot times and cutoffs are minutes after midnight in India, and weekdays run from 0 (Sunday) to 6.
+
+Fat and SNF are hundredths of a percent, so 425 is 4.25%. Temperatures are tenths of a degree, and milk is in millilitres.
 
 The `pgboss` schema belongs to the background job library, which creates and updates it.
 
