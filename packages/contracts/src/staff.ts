@@ -62,6 +62,18 @@ export const permissions = [
   'settlements.approve',
   /** Seeing and changing a farmer's bank or UPI details. */
   'farmers.payment',
+  /** Seeing batches, tests and recalls, and tracing. */
+  'batches.view',
+  /** Recording batches, packs and test results, putting packs on hold and starting a recall. */
+  'batches.record',
+  /** Releasing and rejecting packs. */
+  'batches.release',
+  /** Recording which packs went into which orders. */
+  'batches.link',
+  /** Setting tests, limits, shelf life and processors. */
+  'quality.manage',
+  /** Messaging customers about a recall and closing it. */
+  'recalls.close',
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -83,8 +95,18 @@ const permissionsByRole: Record<StaffRole, readonly Permission[]> = {
     'farmers.manage',
     'milk.record',
     'settlements.prepare',
+    'batches.view',
+    'batches.record',
+    'batches.link',
   ],
-  QC_OPERATOR: ['farmers.view', 'milk.record', 'milk.decide'],
+  QC_OPERATOR: [
+    'farmers.view',
+    'milk.record',
+    'milk.decide',
+    'batches.view',
+    'batches.record',
+    'batches.release',
+  ],
   DELIVERY_PARTNER: [],
   SUPPORT: [
     'customer.view',

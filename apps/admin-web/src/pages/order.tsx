@@ -16,6 +16,7 @@ import {
   stepProblem,
   ticketStatusLabels,
   type AdminOrder,
+  type PreparationStep,
 } from '@freshfactory/contracts';
 import {
   apiGet,
@@ -32,6 +33,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { DialogButtons } from '../dialog-buttons.js';
+import { OrderPacks } from '../pack-links.js';
 import { RefundRequestDialog, ReplacementDialog, StepDialog } from '../order-dialogs.js';
 import { Section } from '../section.js';
 import { useStaff } from '../session.js';
@@ -45,7 +47,9 @@ const refundLabels = {
 export function OrderPage() {
   const { id = '' } = useParams();
   const { role } = useStaff();
-  const [open, setOpen] = useState<'cancel' | 'next' | 'undo' | 'refund' | 'replace' | null>(null);
+  const [open, setOpen] = useState<
+    'cancel' | 'refund' | 'replace' | { to: PreparationStep; isUndo: boolean } | null
+  >(null);
   const query = useQuery({
     queryKey: ['orders', id],
     queryFn: ({ signal }) =>
@@ -59,6 +63,7 @@ export function OrderPage() {
   const order = query.data;
   const { address, customer, status } = order;
   const next = nextStep(status);
+  const previous = previousStep(status);
   const problem = next && stepProblem(order, new Date());
   const canPrepare = hasPermission(role, 'orders.prepare');
   const close = () => setOpen(null);
@@ -75,8 +80,8 @@ export function OrderPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {canPrepare && previousStep(status) && (
-            <Button variant="ghost" onClick={() => setOpen('undo')}>
+          {canPrepare && previous && (
+            <Button variant="ghost" onClick={() => setOpen({ to: previous, isUndo: true })}>
               Undo last step
             </Button>
           )}
@@ -98,7 +103,7 @@ export function OrderPage() {
             </Button>
           )}
           {canPrepare && next && !problem && (
-            <Button onClick={() => setOpen('next')}>
+            <Button onClick={() => setOpen({ to: next, isUndo: false })}>
               Mark as {orderStatusLabels[next].toLowerCase()}
             </Button>
           )}
@@ -137,6 +142,7 @@ export function OrderPage() {
             </li>
           </ul>
         </Section>
+        {hasPermission(role, 'batches.view') && <OrderPacks orderId={id} />}
         <Section title="Payment">
           <p>
             {order.replacementFor ? 'Nothing to pay' : paymentStatusLabels[order.paymentStatus]}
@@ -259,9 +265,8 @@ export function OrderPage() {
         </Section>
       </div>
       {open === 'cancel' && <CancelDialog order={order} onClose={close} />}
-      {open === 'next' && next && <StepDialog order={order} to={next} onClose={close} />}
-      {open === 'undo' && (
-        <StepDialog order={order} to={previousStep(status)!} isUndo onClose={close} />
+      {open !== null && typeof open === 'object' && (
+        <StepDialog order={order} {...open} onClose={close} />
       )}
       {open === 'refund' && (
         <RefundRequestDialog

@@ -15,6 +15,12 @@ import { EditFarmerPage, NewFarmerPage } from './pages/farmer-form.js';
 import { FarmersPage } from './pages/farmers.js';
 import { SettlementPage } from './pages/settlement.js';
 import { SettlementsPage } from './pages/settlements.js';
+import { BatchPage } from './pages/batch.js';
+import { CorrectBatchPage, NewBatchPage } from './pages/batch-form.js';
+import { BatchesPage } from './pages/batches.js';
+import { QualitySettingsPage } from './pages/quality-settings.js';
+import { RecallPage } from './pages/recall.js';
+import { RecallsPage } from './pages/recalls.js';
 import { BalanceReturnsPage } from './pages/balance-returns.js';
 import { DeliveryAreaPage, NewDeliveryAreaPage } from './pages/delivery-area.js';
 import { DeliveryPage } from './pages/delivery.js';
@@ -113,6 +119,26 @@ const router = createBrowserRouter([
               { path: '/collections/new', element: <NewCollectionPage /> },
               { path: '/collections/:id/correct', element: <CorrectCollectionPage /> },
             ],
+          },
+          {
+            element: <RequirePermission permission="batches.view" />,
+            children: [
+              { path: '/batches', element: <BatchesPage /> },
+              { path: '/batches/:id', element: <BatchPage /> },
+              { path: '/recalls', element: <RecallsPage /> },
+              { path: '/recalls/:id', element: <RecallPage /> },
+            ],
+          },
+          {
+            element: <RequirePermission permission="batches.record" />,
+            children: [
+              { path: '/batches/new', element: <NewBatchPage /> },
+              { path: '/batches/:id/correct', element: <CorrectBatchPage /> },
+            ],
+          },
+          {
+            element: <RequirePermission permission="quality.manage" />,
+            children: [{ path: '/quality', element: <QualitySettingsPage /> }],
           },
           {
             element: <RequirePermission permission="farmers.manage" />,

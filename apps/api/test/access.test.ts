@@ -117,6 +117,31 @@ const viewFarmers = [
   'GET /admin/collections/some-id',
   'GET /admin/collection-settings',
 ];
+const viewBatches = [
+  'GET /admin/quality-settings',
+  'GET /admin/batches',
+  'GET /admin/batches/overview',
+  'GET /admin/batches/usable-milk',
+  'GET /admin/batches/some-id',
+  'GET /admin/collections/some-id/quality',
+  'GET /admin/quality-results/some-id/report',
+  'GET /admin/orders/some-id/packs',
+  'GET /admin/trace',
+  'GET /admin/recalls',
+  'GET /admin/recalls/some-id',
+];
+const recordBatches = [
+  'POST /admin/batches',
+  'PUT /admin/batches/some-id',
+  'POST /admin/batches/some-id/packs',
+  'PUT /admin/pack-batches/some-id',
+  'POST /admin/pack-batches/some-id/hold',
+  'POST /admin/batches/some-id/results',
+  'POST /admin/collections/some-id/results',
+  'POST /admin/recalls',
+  'POST /admin/recalls/some-id/notes',
+  'PUT /admin/recalls/some-id/packs/some-packBatchId',
+];
 const recordMilk = ['POST /admin/collections', 'PUT /admin/collections/some-id'];
 const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
   OPERATIONS_MANAGER: [
@@ -133,6 +158,11 @@ const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
     'DELETE /admin/slots/some-id/exceptions/some-date',
     ...viewFarmers,
     ...recordMilk,
+    ...viewBatches,
+    ...recordBatches,
+    'GET /admin/batch-links',
+    'POST /admin/batch-links',
+    'POST /admin/batch-links/remove',
     'POST /admin/farmers',
     'PUT /admin/farmers/some-id',
     'POST /admin/farmers/some-id/documents',
@@ -148,7 +178,14 @@ const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
     'DELETE /admin/settlements/some-id/adjustments/some-adjustmentId',
   ],
   SUPPORT: [...viewOnly, ...support],
-  QC_OPERATOR: [...viewFarmers, ...recordMilk, 'POST /admin/collections/some-id/decision'],
+  QC_OPERATOR: [
+    ...viewFarmers,
+    ...recordMilk,
+    ...viewBatches,
+    ...recordBatches,
+    'POST /admin/collections/some-id/decision',
+    'POST /admin/pack-batches/some-id/decision',
+  ],
   DELIVERY_PARTNER: [],
 };
 

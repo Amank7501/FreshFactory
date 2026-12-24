@@ -76,6 +76,16 @@ Set `TRUST_PROXY_HOPS` to the real number of proxies on a server. Login limits u
 - **Farmer documents are private** and need a permission for every read. Photos are rebuilt. A PDF cannot be cleaned, so browsers save it instead of opening it.
 - The audit log says which personal fields of a farmer changed, not their values.
 
+## Quality and batches
+
+- **Release checks run in the API each time** (`batch-records.ts`), and the admin app shows the same list. A release saves the limits it was checked against.
+- **Released packs go back on hold by themselves** when their milk, batch or tests change for the worse, in the same transaction as that change.
+- **Locks are always taken in one order:** farmers, batches, then packs. This stops two people from using the same milk or packs, without deadlocks.
+- **The database guards the links.** Triggers refuse unaccepted milk, more milk than was collected, more packs than were made, and changes to results and history.
+- **Links to orders are optional.** An order without one can still be delivered, so recalls and traces also list orders that possibly match. An order with packs that are not released cannot be marked as packed.
+- **A recall message names the number of customers the person saw**, and is refused if that number has changed. Each customer gets one message.
+- **Test reports are private**, like farmer documents.
+
 ## Preparation and support
 
 - **One set of rules decides when an order can move** (`order-steps.ts` in contracts). The API enforces it, and the admin app uses it to explain what is possible.

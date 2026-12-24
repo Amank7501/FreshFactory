@@ -320,8 +320,13 @@ describe('replacements', () => {
 describe('the dashboard', () => {
   it('counts the work, and sales match the ledger', async () => {
     const stock = await shop.createStock();
+    const today = businessDate(new Date());
+    // Other test files may share this database, so only the difference is compared.
+    const total = async () =>
+      (await shop.owner.get(`/admin/sales?from=${today}&to=${addDays(today, 30)}`)).body;
+    const opening = await total();
     const first = await paidOrder(stock);
-    await paidOrder(stock);
+    const second = await paidOrder(stock);
     const { body: request } = await askRefund(first.order, 1500);
     t.setTime(`${shop.date}T03:00:00Z`);
     const before = (await support.get('/admin/dashboard')).body;
@@ -330,7 +335,6 @@ describe('the dashboard', () => {
     expect(before.refundRequests).toBeGreaterThan(0);
     t.setTime(null);
 
-    const today = businessDate(new Date());
     const sales = async (browser = shop.owner) =>
       browser.get(`/admin/sales?from=${today}&to=${today}`);
     const earlier = (await sales()).body;
@@ -347,10 +351,15 @@ describe('the dashboard', () => {
     expect(wrong.status).toBe(422);
     const empty = await shop.owner.get(`/admin/sales?from=${yesterday}&to=${yesterday}`);
     expect(empty.body.salesPaise).toBe(0);
-    const total = await t.prisma.ledgerEntry.groupBy({ by: ['type'], _sum: { amountPaise: true } });
-    const ledger = (type: string) => total.find((r) => r.type === type)?._sum.amountPaise ?? 0;
-    const all = (await shop.owner.get(`/admin/sales?from=${today}&to=${addDays(today, 30)}`)).body;
-    expect(all.salesPaise).toBe(ledger('PAYMENT'));
-    expect(all.refundsPaise).toBe(-ledger('REFUND'));
+    const entries = await t.prisma.ledgerEntry.groupBy({
+      by: ['type'],
+      where: { orderId: { in: [first.order.id, second.order.id] } },
+      _sum: { amountPaise: true },
+    });
+    const ledger = (type: string) => entries.find((r) => r.type === type)?._sum.amountPaise ?? 0;
+    const closing = await total();
+    expect(ledger('PAYMENT')).toBeGreaterThan(0);
+    expect(closing.salesPaise - opening.salesPaise).toBe(ledger('PAYMENT'));
+    expect(closing.refundsPaise - opening.refundsPaise).toBe(-ledger('REFUND'));
   });
 });

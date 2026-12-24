@@ -40,13 +40,19 @@ PostgreSQL 17, managed with Prisma 7 migrations in `apps/api/prisma/migrations`.
 | `farmer_settlement`, `settlement_adjustment`              | A period to pay, and its corrections                                                                                      |
 | `settlement_line`                                         | A copy of every figure of one collection; it cannot be edited                                                             |
 | `farmer_ledger_entry`                                     | Money owed and paid to farmers; it cannot be edited                                                                       |
+| `quality_test`, `quality_result`                          | Tests with their limits, and results with a copy of the limits; results cannot be edited                                  |
+| `processor`, `process_rule`                               | Who processes milk, and the heating, cooling and shelf life of a product                                                  |
+| `processing_batch`, `processing_batch_milk`               | One processing run, and how much of each collection it used                                                               |
+| `pack_batch`, `batch_event`                               | Packs of one size with their use-by date and status, and the history, which cannot be edited                              |
+| `order_item_pack`                                         | Which packs went into an order                                                                                            |
+| `recall`, `recall_pack`, `recall_event`                   | Recalls, the counted packs, and what was done, which cannot be edited                                                     |
 | `rate_limit`, `action_limit`                              | Login limits per network address and per email                                                                            |
 
 Phone numbers are stored as `+91XXXXXXXXXX`. They are not unique, because they are not verified and a family may share one.
 
 Sizes and daily limits are whole numbers in the product's unit: millilitres, grams or pieces. Slot times and cutoffs are minutes after midnight in India, and weekdays run from 0 (Sunday) to 6.
 
-Fat and SNF are hundredths of a percent, so 425 is 4.25%. Temperatures are tenths of a degree, and milk is in millilitres.
+Fat and SNF are hundredths of a percent, so 425 is 4.25%. Temperatures are tenths of a degree, and milk is in millilitres. Other test values and limits are thousandths of their unit.
 
 The `pgboss` schema belongs to the background job library, which creates and updates it.
 

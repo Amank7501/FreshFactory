@@ -65,6 +65,8 @@ export type ChangeStep = z.infer<typeof changeStepSchema>;
 export const changeStepResultSchema = z.object({
   changed: z.number(),
   problems: z.array(z.object({ number: z.string(), message: z.string() })),
+  /** Orders that moved, but need another look. */
+  warnings: z.array(z.object({ number: z.string(), message: z.string() })),
 });
 export type ChangeStepResult = z.infer<typeof changeStepResultSchema>;
 

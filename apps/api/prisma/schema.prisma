@@ -178,6 +178,12 @@ model Staff {
   paidSettlements       FarmerSettlement[]     @relation("SettlementPaidBy")
   settlementAdjustments SettlementAdjustment[]
 
+  qualityResults QualityResult[]
+  batchEvents    BatchEvent[]
+  recallsStarted Recall[]        @relation("RecallStartedBy")
+  recallsClosed  Recall[]        @relation("RecallClosedBy")
+  recallEvents   RecallEvent[]
+
   @@map("staff")
 }
 
@@ -357,6 +363,10 @@ model Product {
   orderItems  OrderItem[]
   supplyLines SupplyPlanLine[]
 
+  tests       QualityTest[]
+  processRule ProcessRule?
+  batches     ProcessingBatch[]
+
   @@index([categoryId])
   @@map("product")
 }
@@ -373,6 +383,7 @@ model ProductVariant {
   orderItems OrderItem[]
 
   subscriptions Subscription[]
+  packBatches   PackBatch[]
 
   @@unique([productId, size])
   @@map("product_variant")
@@ -590,6 +601,8 @@ model OrderItem {
   unit        ProductUnit
   quantity    Int
   pricePaise  Int            @map("price_paise")
+
+  packs OrderItemPack[]
 
   @@unique([orderId, variantId])
   @@index([productId])
@@ -1138,8 +1151,11 @@ model MilkCollection {
   /// The delivery date this milk is meant for.
   forDate     DateTime         @map("for_date") @db.Date
 
-  events MilkCollectionEvent[]
-  line   SettlementLine?
+  events  MilkCollectionEvent[]
+  line    SettlementLine?
+  results QualityResult[]
+  batches ProcessingBatchMilk[]
+  recalls Recall[]
 
   @@index([farmerId, date])
   @@index([status, date])
@@ -1274,4 +1290,310 @@ model FarmerLedgerEntry {
   @@unique([settlementId, type])
   @@index([farmerId])
   @@map("farmer_ledger_entry")
+}
+
+// ---- Quality, batches and recalls ----
+// Test results and their limits are thousandths of the test's unit. Temperatures are tenths of a degree.
+
+enum TestStage {
+  MILK
+  BATCH
+
+  @@map("test_stage")
+}
+
+enum TestKind {
+  NUMBER
+  PASS_FAIL
+
+  @@map("test_kind")
+}
+
+model QualityTest {
+  id        String    @id @default(uuid())
+  name      String
+  stage     TestStage
+  kind      TestKind
+  unit      String
+  method    String
+  min       Int?
+  max       Int?
+  required  Boolean
+  active    Boolean
+  /// Null means every product.
+  productId String?   @map("product_id")
+  product   Product?  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  results QualityResult[]
+
+  @@map("quality_test")
+}
+
+/// Belongs to milk or to a batch. Keeps its own copy of the test. A trigger rejects updates and deletes.
+model QualityResult {
+  id           String           @id @default(uuid())
+  /// The order in which results were recorded.
+  position     BigInt           @unique @default(autoincrement())
+  requestKey   String           @unique @map("request_key")
+  testId       String           @map("test_id")
+  test         QualityTest      @relation(fields: [testId], references: [id], onDelete: Restrict)
+  collectionId String?          @map("collection_id")
+  collection   MilkCollection?  @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  batchId      String?          @map("batch_id")
+  batch        ProcessingBatch? @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  name         String
+  kind         TestKind
+  unit         String
+  method       String
+  min          Int?
+  max          Int?
+  value        Int?
+  passed       Boolean
+  measuredAt   DateTime         @map("measured_at") @db.Timestamptz(3)
+  tester       String
+  recordedById String           @map("recorded_by_id")
+  recordedBy   Staff            @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  recordedAt   DateTime         @map("recorded_at") @db.Timestamptz(3)
+  lab          String
+  reportNumber String           @map("report_number")
+  /// A private file.
+  fileKey      String?          @unique @map("file_key")
+  reason       String?
+
+  @@index([collectionId])
+  @@index([batchId])
+  @@map("quality_result")
+}
+
+model Processor {
+  id               String   @id @default(uuid())
+  name             String
+  address          String
+  licenceNumber    String   @map("licence_number")
+  licenceExpiresOn DateTime @map("licence_expires_on") @db.Date
+  contactName      String   @map("contact_name")
+  phone            String
+  active           Boolean  @default(true)
+
+  batches ProcessingBatch[]
+
+  @@map("processor")
+}
+
+model ProcessRule {
+  productId          String  @id @map("product_id")
+  product            Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  minHeatTemperature Int     @map("min_heat_temperature")
+  minHoldSeconds     Int     @map("min_hold_seconds")
+  maxCoolTemperature Int     @map("max_cool_temperature")
+  shelfLifeDays      Int     @map("shelf_life_days")
+
+  @@map("process_rule")
+}
+
+/// One processing run, from accepted milk to one product.
+model ProcessingBatch {
+  id              String    @id @default(uuid())
+  number          String    @unique
+  requestKey      String    @unique @map("request_key")
+  /// Goes up with every change, so two people cannot overwrite each other.
+  version         Int       @default(1)
+  productId       String    @map("product_id")
+  product         Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  processorId     String    @map("processor_id")
+  processor       Processor @relation(fields: [processorId], references: [id], onDelete: Restrict)
+  /// The processor's own number.
+  reference       String
+  operator        String
+  date            DateTime  @db.Date
+  minute          Int
+  heatTemperature Int?      @map("heat_temperature")
+  holdSeconds     Int?      @map("hold_seconds")
+  coolTemperature Int?      @map("cool_temperature")
+  /// In the product's unit.
+  output          Int?
+  notes           String
+
+  milk    ProcessingBatchMilk[]
+  packs   PackBatch[]
+  results QualityResult[]
+  events  BatchEvent[]
+  recalls Recall[]
+
+  @@index([date])
+  @@index([productId])
+  @@index([processorId])
+  @@map("processing_batch")
+}
+
+/// A trigger allows only accepted milk, and never more than was collected.
+model ProcessingBatchMilk {
+  batchId      String          @map("batch_id")
+  batch        ProcessingBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  collectionId String          @map("collection_id")
+  collection   MilkCollection  @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  quantityMl   Int             @map("quantity_ml")
+
+  @@id([batchId, collectionId])
+  @@index([collectionId])
+  @@map("processing_batch_milk")
+}
+
+enum PackStatus {
+  WAITING
+  RELEASED
+  HELD
+  REJECTED
+  RECALLED
+
+  @@map("pack_status")
+}
+
+/// Packs of one size, filled from one processing batch.
+model PackBatch {
+  id           String          @id @default(uuid())
+  number       String          @unique
+  requestKey   String          @unique @map("request_key")
+  version      Int             @default(1)
+  batchId      String          @map("batch_id")
+  batch        ProcessingBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  variantId    String          @map("variant_id")
+  variant      ProductVariant  @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  packs        Int
+  packedOn     DateTime        @map("packed_on") @db.Date
+  useBy        DateTime?       @map("use_by") @db.Date
+  /// As printed on the pack.
+  code         String
+  packagingLot String          @map("packaging_lot")
+  status       PackStatus      @default(WAITING)
+
+  events  BatchEvent[]
+  items   OrderItemPack[]
+  recalls RecallPack[]
+  source  Recall[]
+
+  @@index([batchId])
+  @@index([variantId, status])
+  @@index([code])
+  @@index([status])
+  @@map("pack_batch")
+}
+
+enum BatchEventType {
+  RECORDED
+  CORRECTED
+  PACKED
+  PACKS_CORRECTED
+  RELEASED
+  HELD
+  REJECTED
+  RECALLED
+  LINKED
+  UNLINKED
+
+  @@map("batch_event_type")
+}
+
+/// The history of a batch and its packs. A trigger rejects updates and deletes.
+model BatchEvent {
+  id          BigInt          @id @default(autoincrement())
+  batchId     String          @map("batch_id")
+  batch       ProcessingBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  packBatchId String?         @map("pack_batch_id")
+  packBatch   PackBatch?      @relation(fields: [packBatchId], references: [id], onDelete: Restrict)
+  type        BatchEventType
+  staffId     String          @map("staff_id")
+  staff       Staff           @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  at          DateTime        @db.Timestamptz(3)
+  reason      String?
+  before      Json?
+  /// For a release, this holds the rules and limits that were used.
+  after       Json?
+
+  @@index([batchId])
+  @@index([packBatchId])
+  @@map("batch_event")
+}
+
+/// How many packs of a batch went into one order line. A trigger checks the amounts and the status.
+model OrderItemPack {
+  orderItemId String    @map("order_item_id")
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  packBatchId String    @map("pack_batch_id")
+  packBatch   PackBatch @relation(fields: [packBatchId], references: [id], onDelete: Restrict)
+  quantity    Int
+
+  @@id([orderItemId, packBatchId])
+  @@index([packBatchId])
+  @@map("order_item_pack")
+}
+
+/// Starts from exactly one collection, processing batch or pack batch.
+model Recall {
+  id           String           @id @default(uuid())
+  number       String           @unique
+  requestKey   String           @unique @map("request_key")
+  collectionId String?          @map("collection_id")
+  collection   MilkCollection?  @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  batchId      String?          @map("batch_id")
+  batch        ProcessingBatch? @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  packBatchId  String?          @map("pack_batch_id")
+  packBatch    PackBatch?       @relation(fields: [packBatchId], references: [id], onDelete: Restrict)
+  reason       String
+  startedAt    DateTime         @map("started_at") @db.Timestamptz(3)
+  startedById  String           @map("started_by_id")
+  startedBy    Staff            @relation("RecallStartedBy", fields: [startedById], references: [id], onDelete: Restrict)
+  result       String?
+  closedAt     DateTime?        @map("closed_at") @db.Timestamptz(3)
+  closedById   String?          @map("closed_by_id")
+  closedBy     Staff?           @relation("RecallClosedBy", fields: [closedById], references: [id], onDelete: Restrict)
+
+  packs  RecallPack[]
+  events RecallEvent[]
+
+  @@index([collectionId])
+  @@index([batchId])
+  @@index([packBatchId])
+  @@map("recall")
+}
+
+model RecallPack {
+  recallId    String    @map("recall_id")
+  recall      Recall    @relation(fields: [recallId], references: [id], onDelete: Restrict)
+  packBatchId String    @map("pack_batch_id")
+  packBatch   PackBatch @relation(fields: [packBatchId], references: [id], onDelete: Restrict)
+  kept        Int       @default(0)
+  destroyed   Int       @default(0)
+  lost        Int       @default(0)
+
+  @@id([recallId, packBatchId])
+  @@index([packBatchId])
+  @@map("recall_pack")
+}
+
+enum RecallEventType {
+  STARTED
+  MESSAGE
+  NOTE
+  COUNTED
+  CLOSED
+
+  @@map("recall_event_type")
+}
+
+/// A trigger rejects updates and deletes.
+model RecallEvent {
+  id         BigInt          @id @default(autoincrement())
+  recallId   String          @map("recall_id")
+  recall     Recall          @relation(fields: [recallId], references: [id], onDelete: Restrict)
+  type       RecallEventType
+  staffId    String          @map("staff_id")
+  staff      Staff           @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  at         DateTime        @db.Timestamptz(3)
+  text       String
+  /// Set on a message, so pressing the button twice cannot send it twice.
+  requestKey String?         @unique @map("request_key")
+
+  @@index([recallId])
+  @@map("recall_event")
 }

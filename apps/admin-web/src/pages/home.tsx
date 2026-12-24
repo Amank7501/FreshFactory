@@ -6,6 +6,7 @@ import {
   formatPaise,
   formatQuantity,
   hasPermission,
+  packStatusLabels,
   salesRangeSchema,
   salesSchema,
   type Dashboard,
@@ -15,6 +16,7 @@ import { apiGet, Button, LoadError, Loading, TextField, useForm } from '@freshfa
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { useBatchOverview } from '../batches.js';
 import { useMilkOverview } from '../milk.js';
 import { useStaff } from '../session.js';
 
@@ -28,6 +30,7 @@ export function HomePage() {
     <>
       <h1 className="text-2xl font-bold">Hello, {staff.name}</h1>
       {canSeeMilk && <Milk />}
+      {hasPermission(staff.role, 'batches.view') && <Batches />}
       {canSeeWork && <Work canOpenTickets={hasPermission(staff.role, 'tickets.handle')} />}
       {!canSeeWork && !canSeeMilk && (
         <p className="mt-2 text-muted-foreground">
@@ -79,6 +82,57 @@ function Milk() {
               {farmerName}: {label} {expiresOn < today ? 'expired on' : 'expires on'}{' '}
               {formatDate(expiresOn)}
             </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Problems first. Counts of zero are left out, except for packs waiting. */
+function Batches() {
+  const { data } = useBatchOverview();
+  if (!data) return null;
+  const { waiting, held, openRecalls, blockedPacks, expiringLicences } = data;
+  const today = businessDate(new Date());
+  const items = [
+    { count: openRecalls, text: 'open recalls', to: '/recalls', isProblem: true },
+    { count: held, text: 'pack batches on hold', to: '/batches?status=HELD', isProblem: true },
+  ].filter((item) => item.count > 0);
+  return (
+    <section className="mt-6" aria-labelledby="batches-heading">
+      <h2 id="batches-heading" className="text-lg font-semibold">
+        Batches
+      </h2>
+      <ul className="mt-2 space-y-1">
+        {blockedPacks.map(({ number, status }) => (
+          <li key={number} className="text-destructive">
+            {packStatusLabels[status]} packs are in orders to deliver:{' '}
+            <Link to={`/recalls?number=${number}`} className="font-semibold underline">
+              {number}
+            </Link>
+          </li>
+        ))}
+        {[
+          ...items,
+          {
+            count: waiting,
+            text: 'pack batches waiting for release',
+            to: '/batches?status=WAITING',
+            isProblem: false,
+          },
+        ].map(({ count, text, to, isProblem }) => (
+          <li key={text} className={isProblem ? 'text-destructive' : undefined}>
+            <span className="inline-block min-w-8 font-semibold tabular-nums">{count}</span>
+            <Link to={to} className="underline">
+              {text}
+            </Link>
+          </li>
+        ))}
+        {expiringLicences.map(({ id, name, expiresOn }) => (
+          <li key={id} className="text-destructive">
+            {name}: licence {expiresOn < today ? 'expired on' : 'expires on'}{' '}
+            {formatDate(expiresOn)}
           </li>
         ))}
       </ul>

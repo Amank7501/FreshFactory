@@ -10,6 +10,7 @@ import {
   type ChangeStepResult,
   type OrderFilter,
   type Preparation,
+  type PreparationStep,
 } from '@freshfactory/contracts';
 import { AuditService, type Transaction } from '../audit/audit.service.js';
 import { Clock } from '../common/clock.js';
@@ -98,38 +99,42 @@ export class AdminOrdersService {
 
   /** Each order is saved on its own, so one that cannot move does not stop the others. */
   async changeStep(actor: Actor & { id: string }, change: ChangeStep): Promise<ChangeStepResult> {
-    const result: ChangeStepResult = { changed: 0, problems: [] };
+    const result: ChangeStepResult = { changed: 0, problems: [], warnings: [] };
     const found = await this.prisma.customerOrder.findMany({
       where: { id: { in: change.orderIds } },
       select: { id: true, number: true, customerId: true },
       orderBy: { number: 'asc' },
     });
     for (const order of found) {
-      const message = await this.moveOne(actor, order, change);
-      if (message) result.problems.push({ number: order.number, message });
+      const { number } = order;
+      const { problem, warning } = await this.moveOne(actor, order, change);
+      if (problem) result.problems.push({ number, message: problem });
       else result.changed += 1;
+      if (warning) result.warnings.push({ number, message: warning });
     }
     if (result.changed > 0) this.jobs.wake();
     return result;
   }
 
-  /** Returns why the order was left alone, or null when it moved. */
+  /** Returns the problem when the order was left alone. A warning is for an order that moved. */
   private moveOne(
     actor: Actor & { id: string },
     { id, number, customerId }: { id: string; number: string; customerId: string },
     { from, to, reason }: ChangeStep,
-  ): Promise<string | null> {
+  ): Promise<{ problem?: string; warning?: string }> {
     return this.prisma.$transaction(async (tx) => {
       await lockCustomer(tx, customerId);
       const order = await tx.customerOrder.findUniqueOrThrow({ where: { id } });
       if (order.status !== from) {
-        return `It is now ${orderStatusLabels[order.status].toLowerCase()}.`;
+        return { problem: `It is now ${orderStatusLabels[order.status].toLowerCase()}.` };
       }
       const now = this.clock.now();
       const isForward = to === nextStep(from);
       const problem =
         isForward && stepProblem({ ...order, date: fromDateColumn(order.deliveryDate) }, now);
-      if (problem) return problem;
+      if (problem) return { problem };
+      const packs = isForward ? await this.checkPacks(tx, id, to) : {};
+      if (packs.problem) return packs;
 
       const info = { staffId: actor.id, reason: isForward ? undefined : reason };
       await moveOrder(tx, order, to, now, info);
@@ -144,8 +149,31 @@ export class AdminOrdersService {
         before: { orderStatus: from },
         after: { orderStatus: to },
       });
-      return null;
+      return packs;
     });
+  }
+
+  /** Packs that are not released stop an order from being packed. A delivery is recorded as it is. */
+  private async checkPacks(
+    tx: Transaction,
+    orderId: string,
+    to: PreparationStep,
+  ): Promise<{ problem?: string; warning?: string }> {
+    if (to !== 'PACKED' && to !== 'DELIVERED') return {};
+    const items = await tx.orderItem.findMany({
+      where: { orderId },
+      include: { packs: { include: { packBatch: true } } },
+    });
+    const links = items.flatMap((item) => item.packs);
+    if (links.some(({ packBatch }) => packBatch.status !== 'RELEASED')) {
+      return to === 'PACKED'
+        ? { problem: 'It contains packs that are not released. Replace them first.' }
+        : { warning: 'It contains packs that are not released. Check it straight away.' };
+    }
+    if (to === 'DELIVERED') return {};
+    const sum = (list: { quantity: number }[]) => list.reduce((n, { quantity }) => n + quantity, 0);
+    const missing = sum(items) - sum(links);
+    return missing > 0 ? { warning: `No batch is recorded for ${missing} of its packs.` } : {};
   }
 
   /** What has to be packed for a date, added up per slot. Packed orders stay in the total. */

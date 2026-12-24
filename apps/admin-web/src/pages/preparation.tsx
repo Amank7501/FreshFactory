@@ -4,13 +4,17 @@ import {
   formatDate,
   formatMinutes,
   formatQuantity,
+  hasPermission,
   preparationSchema,
 } from '@freshfactory/contracts';
 import { apiGet, Button, LoadError, Loading, TextField } from '@freshfactory/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
+import { SlotPacks } from '../pack-links.js';
+import { useStaff } from '../session.js';
 
 export function PreparationPage() {
+  const { role } = useStaff();
   const [params, setParams] = useSearchParams();
   const date = params.get('date') || addDays(businessDate(new Date()), 1);
   const list = useQuery({
@@ -83,6 +87,7 @@ export function PreparationPage() {
               ))}
             </tbody>
           </table>
+          {hasPermission(role, 'batches.link') && <SlotPacks date={date} slot={slot} />}
         </section>
       ))}
     </>

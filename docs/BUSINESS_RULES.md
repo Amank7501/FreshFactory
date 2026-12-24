@@ -93,12 +93,24 @@ These are the rules the software must enforce.
 - Approving saves every figure and locks the milk. Later mistakes are corrected in the next settlement.
 - Milk is never in two settlements. The payment is made outside the app and recorded with its reference.
 
-## Quality and stock
+## Quality and batches
 
-- Rejected, held, expired or unreleased stock can never be allocated to an order.
-- Batches are allocated after QC release, and the same unit is never allocated twice.
-- Every finished batch traces back to its milk lots and forward to its orders.
-- Quality records are corrected with an audited amendment, never overwritten.
+- There are no default limits, tests or shelf lives. An Owner/Admin enters them, from a processor or food-safety professional.
+- Milk also needs to pass every required extra test before it is accepted.
+- A batch is one processing run of one product. It uses only accepted milk, and never more than was collected.
+- Packs of a batch cannot hold more than it produced. The use-by date is the packing date plus the shelf life. It can be earlier with a reason, never later.
+- Packs wait until someone releases them. Release needs accepted milk, a valid processor licence, heating and cooling inside the limits, every required test passed, a use-by date that has not passed, and no recall.
+- After a failed batch test, only an Owner/Admin can release, even if a repeated test passes. Repeating a test needs a reason, and the first result stays.
+- Released packs go back on hold when their record is corrected, their milk is held or rejected, or a test fails.
+- Only released packs that last until the delivery date can be linked to an order. An order with other packs cannot be marked as packed. An order without a link can, with a warning.
+- Records are corrected with a reason and the old values are kept.
+
+## Recalls
+
+- A recall starts from milk, a batch or packs, and blocks every pack made from it for good. It cannot be undone.
+- It lists orders linked to those packs, and separately orders that possibly have them because no batch was recorded.
+- An Owner/Admin decides about the message. It goes once to each customer whose order was packed or delivered.
+- It can be closed once every pack is counted as kept aside, destroyed or not recovered.
 
 ## Access
 
@@ -108,6 +120,8 @@ These are the rules the software must enforce.
 - Owner/Admin manages products, prices and areas. Operations Manager can change daily limits and single dates. Support can only view them. Both can view orders, customers, plans and balances, handle tickets, skip, pause or cancel a plan with a reason, and ask for unused money to be returned. Operations Manager can also prepare orders, send replacements and plan supply.
 - Owner/Admin, Operations Manager and QC Operator see farmers and record milk. Only Owner/Admin and QC Operator decide about it. One person may do both, and both names are kept.
 - Owner/Admin and Operations Manager change farmers, open their documents and prepare settlements. Only an Owner/Admin sets rates and limits, approves and marks as paid.
+- Owner/Admin, Operations Manager and QC Operator view and record batches and tests, and start recalls. Only Owner/Admin and QC Operator release or reject packs. Only Owner/Admin and Operations Manager link packs to orders. Only an Owner/Admin changes quality settings, messages customers and closes recalls.
+- QC Operators see order numbers in a trace or recall, but no customer details.
 - Only an Owner/Admin sees a farmer's bank or UPI details. Each look and change is recorded, without the values.
 - There is always at least one active Owner/Admin.
 - Staff account changes are recorded with a reason. Product and delivery changes are recorded too. Records cannot be erased.

@@ -90,6 +90,8 @@ test('an order is prepared and delivered, and a problem is solved with a refund'
   await page.getByRole('link', { name: order.number }).click();
   await page.getByRole('button', { name: 'Mark as packed' }).click();
   await page.getByRole('button', { name: 'Yes, mark it' }).click();
+  await expect(page.getByRole('dialog', { name: 'Marked as packed' })).toContainText('batch');
+  await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByText(/^Packed, placed/)).toBeVisible();
   await phone.goto(`/orders/${order.id}`);
   await expect(phone.getByText('Your order is packed and waiting for delivery.')).toBeVisible();

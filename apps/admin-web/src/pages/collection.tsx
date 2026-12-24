@@ -42,12 +42,15 @@ import { DialogButtons } from '../dialog-buttons.js';
 import {
   litres,
   milkFieldLabels,
+  minuteNow,
   reading,
   showMilkField,
   useFarmerChoices,
   useRefreshMilk,
 } from '../milk.js';
 import { decimalOrNull } from '../numbers.js';
+import { MilkTests } from '../quality-results.js';
+import { RecallButton } from '../recall-button.js';
 import { Section } from '../section.js';
 import { useStaff } from '../session.js';
 
@@ -59,13 +62,6 @@ const useCollection = (id: string) =>
   });
 
 const NOON = 12 * 60;
-const minuteNow = () => {
-  const [hour = 0, minute = 0] = new Date()
-    .toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' })
-    .split(':')
-    .map(Number);
-  return hour * 60 + minute;
-};
 const prepareFields = (values: Record<string, unknown>) => ({
   ...values,
   minute: timeToMinutes(String(values.minute)),
@@ -400,6 +396,13 @@ export function CollectionPage() {
           </ol>
         </Section>
       </div>
+      {hasPermission(role, 'batches.view') && (
+        <MilkTests collection={collection}>
+          {hasPermission(role, 'batches.record') && (
+            <RecallButton source="MILK" id={id} number={collection.number} />
+          )}
+        </MilkTests>
+      )}
       {open && (
         <DecisionDialog collection={collection} decision={open} onClose={() => setOpen(null)} />
       )}

@@ -41,6 +41,7 @@ export default defineConfig({
         'fulfilment.spec.ts',
         'plans.spec.ts',
         'farmers.spec.ts',
+        'batches.spec.ts',
       ],
       dependencies: ['admin'],
       use: { baseURL: adminUrl, viewport: desktop },

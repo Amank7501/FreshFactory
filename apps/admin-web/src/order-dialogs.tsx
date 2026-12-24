@@ -38,9 +38,15 @@ export function useRefreshOrders() {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      [['orders'], ['tickets'], ['refund-requests'], ['dashboard'], ['customers'], ['plans']].map(
-        (queryKey) => queryClient.invalidateQueries({ queryKey }),
-      ),
+      [
+        ['orders'],
+        ['tickets'],
+        ['refund-requests'],
+        ['dashboard'],
+        ['customers'],
+        ['plans'],
+        ['batches'],
+      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     );
 }
 
@@ -57,10 +63,11 @@ export function StepDialog({
 }) {
   const refresh = useRefreshOrders();
   const label = orderStatusLabels[to].toLowerCase();
+  const [warning, setWarning] = useState<string | null>(null);
   const form = useForm(
     z.object({ reason: isUndo ? reasonSchema : reasonSchema.optional() }),
     async ({ reason }) => {
-      const { problems } = changeStepResultSchema.parse(
+      const { problems, warnings } = changeStepResultSchema.parse(
         await apiSend('POST', '/admin/orders/status', {
           orderIds: [order.id],
           from: order.status,
@@ -70,9 +77,20 @@ export function StepDialog({
       );
       await refresh();
       if (problems[0]) throw new ApiError(problems[0].message, 409, 'CONFLICT');
-      onClose();
+      if (warnings[0]) setWarning(warnings[0].message);
+      else onClose();
     },
   );
+  if (warning) {
+    return (
+      <Dialog title={`Marked as ${label}`} onClose={onClose}>
+        <Notice kind="error">{warning}</Notice>
+        <Button className="mt-5" onClick={onClose}>
+          Close
+        </Button>
+      </Dialog>
+    );
+  }
   return (
     <Dialog title={isUndo ? `Go back to ${label}?` : `Mark as ${label}?`} onClose={onClose}>
       <form {...form.formProps} className="space-y-5">

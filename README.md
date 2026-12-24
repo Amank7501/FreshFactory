@@ -56,6 +56,10 @@ With the settings in `.env.example`, orders use a pretend payment page and no mo
 
 Before milk can be accepted, an Owner/Admin sets the limits at the bottom of the Collection page. Saving a farmer's bank or UPI details also needs `DATA_SECRET` in `apps/api/.env`; copy it from `.env.example`.
 
+### Batches and quality
+
+Before packs can be released, an Owner/Admin adds a processor, the processing rules of each product and any extra tests under Quality settings. The app has no default safety values.
+
 ### Google login
 
 Optional, and hidden until its keys are set. Follow [the Google login guide](docs/GOOGLE_LOGIN.md).

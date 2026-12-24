@@ -19,12 +19,21 @@ export const litres = (ml: number) => formatQuantity(ml, 'ML');
 export const reading = (value: number | null, format: (value: number) => string) =>
   value === null ? 'Not measured' : format(value);
 
-/** Farmers, milk and settlements all show parts of the same records. */
+/** The time in India, in minutes after midnight. */
+export const minuteNow = () => {
+  const [hour = 0, minute = 0] = new Date()
+    .toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' })
+    .split(':')
+    .map(Number);
+  return hour * 60 + minute;
+};
+
+/** Farmers, milk, settlements and batches all show parts of the same records. */
 export function useRefreshMilk() {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      [['farmers'], ['milk'], ['settlements']].map((queryKey) =>
+      [['farmers'], ['milk'], ['settlements'], ['batches']].map((queryKey) =>
         queryClient.invalidateQueries({ queryKey }),
       ),
     );

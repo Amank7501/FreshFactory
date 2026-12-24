@@ -8,6 +8,7 @@ import {
   formatQuantity,
   listOf,
   orderStatusLabels,
+  packStatusLabels,
   productStatusLabels,
   staffRoleLabels,
   staffRoleSchema,
@@ -17,6 +18,7 @@ import {
   type CollectionStatus,
   type FarmerDocumentType,
   type OrderStatus,
+  type PackStatus,
   type ProductStatus,
   type SubscriptionStatus,
   type TicketStatus,
@@ -24,6 +26,7 @@ import {
 import { apiGet, Button, LoadError, Loading } from '@freshfactory/ui';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { batchFieldLabels, showBatchField } from '../batches.js';
 import { milkFieldLabels, showMilkField } from '../milk.js';
 import { weekdayNames } from '../weekdays.js';
 
@@ -94,9 +97,29 @@ const actionLabels: Record<string, string> = {
   'settlement.adjustment_removed': 'Removed a correction from settlement',
   'settlement.approved': 'Approved settlement',
   'settlement.paid': 'Marked as paid settlement',
+  'quality.test_created': 'Added quality test',
+  'quality.test_updated': 'Changed quality test',
+  'quality.rule_set': 'Set processing rules for',
+  'quality.result_added': 'Recorded a test of',
+  'processor.created': 'Added processor',
+  'processor.updated': 'Changed processor',
+  'batch.corrected': 'Corrected batch',
+  'packs.corrected': 'Corrected packs',
+  'packs.released': 'Released packs',
+  'packs.held': 'Held packs',
+  'packs.rejected': 'Rejected packs',
+  'packs.recalled': 'Recalled packs',
+  'packs.linked': 'Put into orders: packs',
+  'packs.unlinked': 'Took out of orders: packs',
+  'recall.started': 'Started recall',
+  'recall.message_sent': 'Messaged customers about recall',
+  'recall.closed': 'Closed recall',
 };
 const fieldLabels: Record<string, string> = {
   ...milkFieldLabels,
+  ...batchFieldLabels,
+  output: 'Produced (ml, g or pieces)',
+  packStatus: 'Status',
   role: 'Role',
   active: 'Active',
   twoFactorEnabled: '2FA',
@@ -187,6 +210,9 @@ function show(key: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return 'none';
   const milkField = showMilkField(key, value);
   if (milkField !== null) return milkField;
+  const batchField = showBatchField(key, value);
+  if (batchField !== null) return batchField;
+  if (key === 'packStatus') return packStatusLabels[value as PackStatus] ?? String(value);
   if (key.endsWith('Paise')) return formatPaise(Number(value));
   if (key === 'milkMl') return formatQuantity(Number(value), 'ML');
   if (key === 'planStatus') {

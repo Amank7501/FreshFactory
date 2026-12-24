@@ -54,6 +54,15 @@ import { PaymentsService } from './payments/payments.service.js';
 import { createRazorpayGateway } from './payments/razorpay.js';
 import { createTestGateway } from './payments/test-gateway.js';
 import { WebhookController } from './payments/webhook.controller.js';
+import { BatchesController } from './quality/batches.controller.js';
+import { BatchesService } from './quality/batches.service.js';
+import { PackLinksService } from './quality/pack-links.service.js';
+import { QualitySettingsController } from './quality/quality-settings.controller.js';
+import { QualitySettingsService } from './quality/quality-settings.service.js';
+import { RecallsController } from './quality/recalls.controller.js';
+import { RecallsService } from './quality/recalls.service.js';
+import { ResultsService } from './quality/results.service.js';
+import { TraceService } from './quality/trace.service.js';
 import { SettingsService } from './settings/settings.service.js';
 import { InvitationsController } from './staff/invitations.controller.js';
 import { InvitationsService } from './staff/invitations.service.js';
@@ -111,6 +120,9 @@ export class AppModule {
         FarmersController,
         CollectionsController,
         SettlementsController,
+        QualitySettingsController,
+        BatchesController,
+        RecallsController,
         NotificationsController,
         WebhookController,
       ],
@@ -152,6 +164,12 @@ export class AppModule {
         FarmerDocumentsService,
         CollectionsService,
         SettlementsService,
+        QualitySettingsService,
+        ResultsService,
+        BatchesService,
+        PackLinksService,
+        TraceService,
+        RecallsService,
         NotificationsService,
         MaintenanceService,
       ],

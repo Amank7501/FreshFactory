@@ -11,6 +11,7 @@ import {
   businessDate,
   businessInstant,
   hasPermission,
+  testProblems,
   type Collection,
   type CollectionFilter,
   type CollectionSummary,
@@ -20,6 +21,7 @@ import {
   type MilkOverview,
   type MilkRange,
   type MilkSummary,
+  type Readings,
   type StaffRole,
 } from '@freshfactory/contracts';
 import { AuditService, type AuditEntry, type Transaction } from '../audit/audit.service.js';
@@ -29,6 +31,7 @@ import { fromDateColumn, toDateColumn } from '../common/dates.js';
 import { PrismaService } from '../database/prisma.service.js';
 import type { CollectionEventType, Prisma } from '../generated/prisma/client.js';
 import { newNumber } from '../orders/numbers.js';
+import { findTests, holdPacksOfMilk } from '../quality/batch-records.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { Actor } from '../staff/staff.service.js';
 import { lockFarmer } from './lock-farmer.js';
@@ -107,6 +110,7 @@ export class CollectionsService {
       include: {
         ...withFarmer,
         line: { select: { collectionId: true } },
+        results: { orderBy: { position: 'asc' } },
         events: { orderBy: { id: 'asc' }, include: { staff: { select: { name: true } } } },
       },
     });
@@ -115,7 +119,7 @@ export class CollectionsService {
       ...toSummary(row),
       ...toFields(row),
       version: row.version,
-      problems: acceptProblems(row, await this.settings.getCollection()),
+      problems: await this.problems(this.prisma, row, row.results),
       isLocked: row.line !== null,
       events: row.events.map((event) => ({
         id: String(event.id),
@@ -171,6 +175,7 @@ export class CollectionsService {
       });
       await this.addEvent(tx, actor, id, 'CORRECTED', reason, changes);
       await this.record(tx, actor, row, 'milk.corrected', reason, changes);
+      if (needsDecision) await this.holdUses(tx, actor, row, 'was corrected');
     });
     return this.get(id);
   }
@@ -182,7 +187,11 @@ export class CollectionsService {
       const isPlainAccept = decision === 'ACCEPTED' && row.status === 'RECORDED';
       if (!isPlainAccept && !reason) throw needsReason();
       if (decision === 'ACCEPTED') {
-        const problems = acceptProblems(row, await this.settings.getCollection());
+        const results = await tx.qualityResult.findMany({
+          where: { collectionId: id },
+          orderBy: { position: 'asc' },
+        });
+        const problems = await this.problems(tx, row, results);
         if (problems.length > 0) throw new ConflictException(problems.join(' '));
       }
       await tx.milkCollection.update({
@@ -194,6 +203,10 @@ export class CollectionsService {
         before: { status: row.status },
         after: { status: decision },
       });
+      if (decision !== 'ACCEPTED') {
+        const what = decision === 'HELD' ? 'was put on hold' : 'was rejected';
+        await this.holdUses(tx, actor, row, what);
+      }
     });
     return this.get(id);
   }
@@ -295,6 +308,29 @@ export class CollectionsService {
   }
 
   // ---- Shared ----
+
+  /** Everything that stops this milk from being accepted: its readings, then the extra tests. */
+  private async problems(
+    tx: Transaction,
+    row: Readings,
+    results: Parameters<typeof testProblems>[1],
+  ): Promise<string[]> {
+    const required = (await findTests(tx, null)).filter((test) => test.required);
+    return [
+      ...acceptProblems(row, await this.settings.getCollection()),
+      ...testProblems(required, results),
+    ];
+  }
+
+  /** Packs that were released with this milk wait for a new decision. */
+  private holdUses(
+    tx: Transaction,
+    actor: StaffActor,
+    { id, number }: { id: string; number: string },
+    what: string,
+  ): Promise<void> {
+    return holdPacksOfMilk(tx, this.audit, actor, id, this.clock.now(), `Milk ${number} ${what}`);
+  }
 
   private async change(
     id: string,

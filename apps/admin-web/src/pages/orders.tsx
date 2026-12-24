@@ -311,9 +311,9 @@ function OrderTable({
 
 function MoveResult({ result }: { result: ChangeStepResult }) {
   return (
-    <Notice kind={result.problems.length > 0 ? 'error' : 'info'}>
+    <Notice kind={result.problems.length + result.warnings.length > 0 ? 'error' : 'info'}>
       {result.changed === 1 ? '1 order was' : `${result.changed} orders were`} updated.
-      {result.problems.map(({ number, message }) => (
+      {[...result.problems, ...result.warnings].map(({ number, message }) => (
         <span key={number} className="block">
           {number}: {message}
         </span>
