@@ -14,13 +14,19 @@ export class TraceService {
 
   async find(number: string, role: StaffRole): Promise<Trace> {
     const same = { equals: number, mode: 'insensitive' as const };
-    const [collection, batches, packs, order] = await Promise.all([
+    const [collection, batches, packs, order, lots] = await Promise.all([
       this.prisma.milkCollection.findFirst({
         where: { number: same },
         include: { batches: true },
       }),
       this.prisma.processingBatch.findMany({
-        where: { OR: [{ number: same }, { reference: same }] },
+        where: {
+          OR: [
+            { number: same },
+            { reference: same },
+            { materials: { some: { lot: { OR: [{ number: same }, { supplierLot: same }] } } } },
+          ],
+        },
         include: { packs: id },
       }),
       this.prisma.packBatch.findMany({ where: { OR: [{ number: same }, { code: same }] } }),
@@ -28,8 +34,9 @@ export class TraceService {
         where: { number: same },
         include: { items: { include: { packs: { include: { packBatch: true } } } } },
       }),
+      this.prisma.materialLot.count({ where: { OR: [{ number: same }, { supplierLot: same }] } }),
     ]);
-    if (!collection && !order && batches.length + packs.length === 0) {
+    if (!collection && !order && batches.length + packs.length + lots === 0) {
       throw new NotFoundException('Nothing has this number.');
     }
 

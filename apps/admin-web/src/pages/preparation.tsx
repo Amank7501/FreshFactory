@@ -10,7 +10,7 @@ import {
 import { apiGet, Button, LoadError, Loading, TextField } from '@freshfactory/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
-import { SlotPacks } from '../pack-links.js';
+import { FillOrders, SlotPacks } from '../pack-links.js';
 import { useStaff } from '../session.js';
 
 export function PreparationPage() {
@@ -41,6 +41,9 @@ export function PreparationPage() {
           Print
         </Button>
       </div>
+      {hasPermission(role, 'batches.link') && (list.data?.slots.length ?? 0) > 0 && (
+        <FillOrders key={date} date={date} />
+      )}
       {list.isPending && <Loading />}
       {list.isError && <LoadError error={list.error} onRetry={() => void list.refetch()} />}
       {list.data?.slots.length === 0 && (

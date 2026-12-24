@@ -43,6 +43,11 @@ Base path: `/api/v1`. Interactive docs run at `/api/docs`, except in production.
 | `/admin/pack-batches/:id`, with `/hold` and `/decision`                                        | Correcting, holding, releasing and rejecting packs                 |
 | `/admin/quality-results/:id/report`                                                            | A private test report                                              |
 | `/admin/batch-links`, `/admin/orders/:id/packs`                                                | Which packs went into which orders                                 |
+| `/admin/stock/packs`, `/bulk`, `/overview`, `/plan` and `/changes`                             | Stock, what to make, and write-offs                                |
+| `/admin/stock/fill-orders`                                                                     | Filling the orders of a date from free packs                       |
+| `/admin/stock/settings`, `/admin/stock/packs/:id/place`, `/admin/storage-places`               | Stock settings and storage places                                  |
+| `/admin/materials`, with `/lots`, and `/admin/recipes`                                         | Other materials, their lots, and what each product needs           |
+| `/admin/batches/:id/inputs`                                                                    | Materials and by-products of a batch                               |
 | `/admin/trace`                                                                                 | Everything connected to a milk, batch, pack or order number        |
 | `/admin/recalls`, with `/notes`, `/packs`, `/messages` and `/close`                            | Recalls                                                            |
 | `/admin/customers`                                                                             | Customer search and details                                        |

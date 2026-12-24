@@ -153,7 +153,7 @@ export class AdminOrdersService {
     });
   }
 
-  /** Packs that are not released stop an order from being packed. A delivery is recorded as it is. */
+  /** An order is packed only from released packs. A delivery is recorded as it is. */
   private async checkPacks(
     tx: Transaction,
     orderId: string,
@@ -173,7 +173,9 @@ export class AdminOrdersService {
     if (to === 'DELIVERED') return {};
     const sum = (list: { quantity: number }[]) => list.reduce((n, { quantity }) => n + quantity, 0);
     const missing = sum(items) - sum(links);
-    return missing > 0 ? { warning: `No batch is recorded for ${missing} of its packs.` } : {};
+    return missing > 0
+      ? { problem: `${missing} of its packs have no batch. Fill the orders from stock first.` }
+      : {};
   }
 
   /** What has to be packed for a date, added up per slot. Packed orders stay in the total. */

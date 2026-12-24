@@ -482,6 +482,8 @@ export const batchPackSchema = packSummarySchema.extend({
   packagingLot: z.string(),
   /** Packs already linked to orders. */
   linked: z.number(),
+  /** Packs that were written off. */
+  removed: z.number(),
   checks: z.array(releaseCheckSchema),
 });
 export type BatchPack = z.infer<typeof batchPackSchema>;
@@ -507,6 +509,27 @@ export const batchSchema = batchSummarySchema.extend({
       quantityMl: z.number(),
       /** The most this batch could use of it. */
       availableMl: z.number(),
+    }),
+  ),
+  /** Output that is neither packed nor written off. Null while the output is not known. */
+  notPacked: z.number().nullable(),
+  materials: z.array(
+    z.object({
+      lotId: z.string(),
+      number: z.string(),
+      name: z.string(),
+      unit: productUnitSchema,
+      quantity: z.number(),
+      /** The most this batch could use of it. */
+      available: z.number(),
+    }),
+  ),
+  byProducts: z.array(
+    z.object({
+      name: z.string(),
+      quantity: z.number(),
+      unit: productUnitSchema,
+      outcome: z.string(),
     }),
   ),
   /** Tests that can be recorded for this product. */

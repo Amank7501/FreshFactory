@@ -18,6 +18,9 @@ import { SettlementsPage } from './pages/settlements.js';
 import { BatchPage } from './pages/batch.js';
 import { CorrectBatchPage, NewBatchPage } from './pages/batch-form.js';
 import { BatchesPage } from './pages/batches.js';
+import { MaterialsPage } from './pages/materials.js';
+import { ProductionPlanPage } from './pages/production-plan.js';
+import { BulkStockPage, StockChangesPage, StockPage } from './pages/stock.js';
 import { QualitySettingsPage } from './pages/quality-settings.js';
 import { RecallPage } from './pages/recall.js';
 import { RecallsPage } from './pages/recalls.js';
@@ -125,6 +128,11 @@ const router = createBrowserRouter([
             children: [
               { path: '/batches', element: <BatchesPage /> },
               { path: '/batches/:id', element: <BatchPage /> },
+              { path: '/stock', element: <StockPage /> },
+              { path: '/stock/bulk', element: <BulkStockPage /> },
+              { path: '/stock/materials', element: <MaterialsPage /> },
+              { path: '/stock/plan', element: <ProductionPlanPage /> },
+              { path: '/stock/changes', element: <StockChangesPage /> },
               { path: '/recalls', element: <RecallsPage /> },
               { path: '/recalls/:id', element: <RecallPage /> },
             ],

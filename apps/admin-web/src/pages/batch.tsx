@@ -34,6 +34,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { batchFieldLabels, showBatchField, useBatch, useQualitySettings } from '../batches.js';
 import { Facts } from '../data-table.js';
+import { BatchInputs } from '../batch-inputs.js';
 import { DialogButtons } from '../dialog-buttons.js';
 import { litres, milkFieldLabels, reading, showMilkField, useRefreshMilk } from '../milk.js';
 import { toNumber } from '../numbers.js';
@@ -174,12 +175,17 @@ export function BatchPage() {
               ['For', reading(batch.holdSeconds, (seconds) => `${seconds} seconds`)],
               ['Cooled to', reading(batch.coolTemperature, formatTemperature)],
               ['Produced', reading(batch.output, (output) => formatQuantity(output, product.unit))],
+              [
+                'Not packed yet',
+                reading(batch.notPacked, (left) => formatQuantity(left, product.unit)),
+              ],
               ['Responsible person', batch.operator],
               ["Processor's reference", batch.reference || 'Not given'],
               ...(batch.notes ? ([['Notes', batch.notes]] as [string, string][]) : []),
             ]}
           />
         </Section>
+        <BatchInputs batch={batch} canRecord={canRecord} />
         <Section title="Tests">
           <Results
             path={`/admin/batches/${id}/results`}
@@ -225,6 +231,7 @@ function Pack({ pack, unit }: { pack: BatchPack; unit: Batch['product']['unit'] 
         </p>
         <p className="text-sm">
           {pack.linked} of {pack.packs} in orders
+          {pack.removed > 0 && `, ${pack.removed} written off`}
         </p>
       </div>
       {!isClosed && (

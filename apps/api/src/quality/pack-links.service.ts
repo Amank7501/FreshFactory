@@ -1,6 +1,9 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { businessDate, countPacks } from '@freshfactory/contracts';
 import type {
   BatchLinks,
+  FillOrders,
+  FillResult,
   LinkedPack,
   LinkPacks,
   LinkResult,
@@ -12,6 +15,7 @@ import { Clock } from '../common/clock.js';
 import { fromDateColumn, toDateColumn } from '../common/dates.js';
 import { PrismaService } from '../database/prisma.service.js';
 import type { OrderStatus, PackBatch } from '../generated/prisma/client.js';
+import { packCountInclude, toPackCounts } from '../stock/pack-counts.js';
 import { addBatchEvent, packEntry, type StaffActor } from './batch-records.js';
 
 const PAID: OrderStatus[] = ['CONFIRMED', 'PREPARING', 'PACKED', 'DELIVERED'];
@@ -26,6 +30,12 @@ const toLinked = (pack: PackBatch, quantity: number): LinkedPack => ({
   quantity,
 });
 const add = (list: { quantity: number }[]) => list.reduce((sum, { quantity }) => sum + quantity, 0);
+
+/** Packs that are neither in an order nor written off. The caller checks the use-by date. */
+const freeOf = (pack: Parameters<typeof toPackCounts>[0]) => {
+  const { inStock, promised } = countPacks(toPackCounts(pack), '');
+  return Math.max(0, inStock - promised);
+};
 
 /** Records which packs went into which orders, so a recall can find them. */
 @Injectable()
@@ -49,7 +59,7 @@ export class PackLinksService {
         packedOn: { lte: deliveryDate },
         useBy: { gte: deliveryDate },
       },
-      include: { items: { where: { orderItem: { order: { status: { not: 'CANCELLED' } } } } } },
+      include: packCountInclude,
       orderBy: [{ useBy: 'asc' }, { number: 'asc' }],
     });
 
@@ -63,7 +73,7 @@ export class PackLinksService {
         linked: [],
         choices: released
           .filter((pack) => pack.variantId === variantId)
-          .map((pack) => toLinked(pack, pack.packs - add(pack.items)))
+          .map((pack) => toLinked(pack, freeOf(pack)))
           .filter((pack) => pack.quantity > 0),
       };
       slot.set(variantId, line);
@@ -114,13 +124,12 @@ export class PackLinksService {
       if (fromDateColumn(pack.packedOn) > date) {
         throw new ConflictException('These packs were filled after the delivery date.');
       }
-      const used = await tx.orderItemPack.aggregate({
-        where: { packBatchId, orderItem: { order: { status: { not: 'CANCELLED' } } } },
-        _sum: { quantity: true },
+      const counted = await tx.packBatch.findUniqueOrThrow({
+        where: { id: packBatchId },
+        include: packCountInclude,
       });
-      let left = pack.packs - (used._sum.quantity ?? 0);
-      if (left <= 0)
-        throw new ConflictException('Every pack of this batch is already in an order.');
+      let left = freeOf(counted);
+      if (left <= 0) throw new ConflictException('No packs of this batch are left.');
 
       const items = await tx.orderItem.findMany({
         where: {
@@ -152,6 +161,96 @@ export class PackLinksService {
     });
   }
 
+  /**
+   * Fills every order of a date that is not packed yet: the earliest delivery and the oldest order
+   * first, from the packs that expire first.
+   */
+  async fill(actor: StaffActor, { date }: FillOrders): Promise<FillResult> {
+    const deliveryDate = toDateColumn(date);
+    const today = businessDate(this.clock.now());
+    const where = {
+      order: { deliveryDate, status: { in: ['CONFIRMED', 'PREPARING'] as OrderStatus[] } },
+    };
+    return this.prisma.$transaction(
+      async (tx) => {
+        const slots = await tx.orderItem.findMany({
+          where,
+          select: { variantId: true, order: { select: { slotId: true } } },
+        });
+        const slotIds = [...new Set(slots.map((item) => item.order.slotId))];
+        await tx.$queryRaw`
+          SELECT id FROM delivery_slot WHERE id = ANY(${slotIds}) ORDER BY id FOR NO KEY UPDATE`;
+        const usable = {
+          status: 'RELEASED' as const,
+          variantId: { in: [...new Set(slots.map((item) => item.variantId))] },
+          packedOn: { lte: deliveryDate },
+          useBy: { gte: toDateColumn(date > today ? date : today) },
+        };
+        const found = await tx.packBatch.findMany({ where: usable, select: { id: true } });
+        const ids = found.map(({ id }) => id);
+        await tx.$queryRaw`
+          SELECT id FROM pack_batch WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`;
+        // Read again, because someone may have changed them just before the lock.
+        const rows = await tx.packBatch.findMany({
+          where: { ...usable, id: { in: ids } },
+          include: packCountInclude,
+          orderBy: [{ useBy: 'asc' }, { packedOn: 'asc' }, { number: 'asc' }],
+        });
+        const stock = rows.map((pack) => ({
+          pack,
+          left: freeOf(pack),
+          linked: 0,
+          orders: [] as string[],
+        }));
+        const items = await tx.orderItem.findMany({
+          where,
+          include: { packs: true, order: { select: { number: true } } },
+          orderBy: [
+            { order: { startMinute: 'asc' } },
+            { order: { placedAt: 'asc' } },
+            { id: 'asc' },
+          ],
+        });
+        const missing = new Map<string, FillResult['missing'][number]>();
+        for (const item of items) {
+          let needed = item.quantity - add(item.packs);
+          for (const source of stock) {
+            const amount = Math.min(needed, source.left);
+            if (amount <= 0 || source.pack.variantId !== item.variantId) continue;
+            const key = { orderItemId: item.id, packBatchId: source.pack.id };
+            await tx.orderItemPack.upsert({
+              where: { orderItemId_packBatchId: key },
+              create: { ...key, quantity: amount },
+              update: { quantity: { increment: amount } },
+            });
+            needed -= amount;
+            source.left -= amount;
+            source.linked += amount;
+            source.orders.push(item.order.number);
+          }
+          if (needed <= 0) continue;
+          const line = missing.get(item.variantId) ?? {
+            packId: item.variantId,
+            name: item.productName,
+            size: item.size,
+            unit: item.unit,
+            missing: 0,
+          };
+          line.missing += needed;
+          missing.set(item.variantId, line);
+        }
+        for (const { pack, linked, orders } of stock) {
+          if (linked > 0) await this.record(tx, actor, pack, 'LINKED', orders, linked);
+        }
+        return {
+          linked: stock.reduce((sum, { linked }) => sum + linked, 0),
+          missing: [...missing.values()],
+        };
+      },
+      { timeout: 30_000 },
+    );
+  }
+
   async unlink(actor: StaffActor, { packBatchId, from, reason }: UnlinkPacks): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const pack = await this.lockPack(tx, packBatchId);
@@ -167,18 +266,19 @@ export class PackLinksService {
         },
         include: { orderItem: { select: { order: { select: { number: true, status: true } } } } },
       });
-      // After a recall, only an order that is still open can get other packs.
+      // A packed order always has its packs. After a recall, a delivered order keeps them too.
       const removable = rows.filter(
         ({ orderItem: { order } }) =>
-          pack.status !== 'RECALLED' ||
-          order.status === 'CONFIRMED' ||
-          order.status === 'PREPARING',
+          order.status !== 'PACKED' && (pack.status !== 'RECALLED' || order.status !== 'DELIVERED'),
       );
       if (removable.length === 0) {
+        if (rows.length === 0) {
+          throw new ConflictException('These packs are not in this order any more.');
+        }
         throw new ConflictException(
-          rows.length === 0
-            ? 'These packs are not in this order any more.'
-            : 'Recalled packs stay linked to packed and delivered orders.',
+          pack.status === 'RECALLED'
+            ? 'Recalled packs stay linked to packed and delivered orders.'
+            : 'This order is packed. Move it back to preparing first.',
         );
       }
       await tx.orderItemPack.deleteMany({

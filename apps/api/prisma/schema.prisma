@@ -183,6 +183,7 @@ model Staff {
   recallsStarted Recall[]        @relation("RecallStartedBy")
   recallsClosed  Recall[]        @relation("RecallClosedBy")
   recallEvents   RecallEvent[]
+  stockChanges   StockChange[]
 
   @@map("staff")
 }
@@ -366,6 +367,7 @@ model Product {
   tests       QualityTest[]
   processRule ProcessRule?
   batches     ProcessingBatch[]
+  recipe      RecipeLine[]
 
   @@index([categoryId])
   @@map("product")
@@ -384,6 +386,7 @@ model ProductVariant {
 
   subscriptions Subscription[]
   packBatches   PackBatch[]
+  recipe        RecipeLine[]
 
   @@unique([productId, size])
   @@map("product_variant")
@@ -1156,6 +1159,7 @@ model MilkCollection {
   results QualityResult[]
   batches ProcessingBatchMilk[]
   recalls Recall[]
+  changes StockChange[]
 
   @@index([farmerId, date])
   @@index([status, date])
@@ -1420,6 +1424,10 @@ model ProcessingBatch {
   events  BatchEvent[]
   recalls Recall[]
 
+  materials  BatchMaterial[]
+  byProducts BatchByProduct[]
+  changes    StockChange[]
+
   @@index([date])
   @@index([productId])
   @@index([processorId])
@@ -1466,11 +1474,14 @@ model PackBatch {
   code         String
   packagingLot String          @map("packaging_lot")
   status       PackStatus      @default(WAITING)
+  placeId      String?         @map("place_id")
+  place        StoragePlace?   @relation(fields: [placeId], references: [id], onDelete: Restrict)
 
   events  BatchEvent[]
   items   OrderItemPack[]
   recalls RecallPack[]
   source  Recall[]
+  changes StockChange[]
 
   @@index([batchId])
   @@index([variantId, status])
@@ -1596,4 +1607,140 @@ model RecallEvent {
 
   @@index([recallId])
   @@map("recall_event")
+}
+
+// ---- Stock ----
+// What is left is worked out from these records each time. It is never stored.
+
+model StoragePlace {
+  id     String  @id @default(uuid())
+  name   String  @unique
+  active Boolean @default(true)
+
+  packs PackBatch[]
+  lots  MaterialLot[]
+
+  @@map("storage_place")
+}
+
+/// Anything other than milk that a product needs, such as sugar or bottles.
+model Material {
+  id        String      @id @default(uuid())
+  name      String      @unique
+  unit      ProductUnit
+  warnBelow Int         @map("warn_below")
+  active    Boolean     @default(true)
+
+  lots   MaterialLot[]
+  recipe RecipeLine[]
+
+  @@map("material")
+}
+
+model MaterialLot {
+  id          String        @id @default(uuid())
+  number      String        @unique
+  requestKey  String        @unique @map("request_key")
+  materialId  String        @map("material_id")
+  material    Material      @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  supplier    String
+  /// As printed by the supplier.
+  supplierLot String        @map("supplier_lot")
+  receivedOn  DateTime      @map("received_on") @db.Date
+  useBy       DateTime?     @map("use_by") @db.Date
+  quantity    Int
+  placeId     String?       @map("place_id")
+  place       StoragePlace? @relation(fields: [placeId], references: [id], onDelete: Restrict)
+
+  batches BatchMaterial[]
+  changes StockChange[]
+
+  @@index([materialId])
+  @@map("material_lot")
+}
+
+/// For each litre, kilogram or piece of the product, or for each pack when a variant is set.
+model RecipeLine {
+  id         String          @id @default(uuid())
+  productId  String          @map("product_id")
+  product    Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variantId  String?         @map("variant_id")
+  variant    ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  materialId String          @map("material_id")
+  material   Material        @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  /// Thousandths of the material's unit.
+  quantity   Int
+
+  @@index([productId])
+  @@index([materialId])
+  @@map("recipe_line")
+}
+
+/// A trigger allows no more than the lot has left.
+model BatchMaterial {
+  batchId  String          @map("batch_id")
+  batch    ProcessingBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  lotId    String          @map("lot_id")
+  lot      MaterialLot     @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  quantity Int
+
+  @@id([batchId, lotId])
+  @@index([lotId])
+  @@map("batch_material")
+}
+
+model BatchByProduct {
+  id       String          @id @default(uuid())
+  batchId  String          @map("batch_id")
+  batch    ProcessingBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  position Int
+  name     String
+  quantity Int
+  unit     ProductUnit
+  outcome  String
+
+  @@unique([batchId, position])
+  @@map("batch_by_product")
+}
+
+enum StockChangeKind {
+  DAMAGED
+  EXPIRED
+  REJECTED
+  SAMPLE
+  LOSS
+  MISSING
+  OTHER
+  PUT_BACK
+
+  @@map("stock_change_kind")
+}
+
+/// Stock that left without being used or delivered. Belongs to exactly one record.
+/// A trigger checks the amount, and another rejects updates and deletes.
+model StockChange {
+  id           BigInt           @id @default(autoincrement())
+  requestKey   String           @unique @map("request_key")
+  collectionId String?          @map("collection_id")
+  collection   MilkCollection?  @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  batchId      String?          @map("batch_id")
+  batch        ProcessingBatch? @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  packBatchId  String?          @map("pack_batch_id")
+  packBatch    PackBatch?       @relation(fields: [packBatchId], references: [id], onDelete: Restrict)
+  lotId        String?          @map("lot_id")
+  lot          MaterialLot?     @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  kind         StockChangeKind
+  /// What was taken away. Below zero when something was put back.
+  quantity     Int
+  reason       String
+  staffId      String           @map("staff_id")
+  staff        Staff            @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  at           DateTime         @db.Timestamptz(3)
+
+  @@index([collectionId])
+  @@index([batchId])
+  @@index([packBatchId])
+  @@index([lotId])
+  @@index([at])
+  @@map("stock_change")
 }

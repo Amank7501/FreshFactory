@@ -45,6 +45,10 @@ PostgreSQL 17, managed with Prisma 7 migrations in `apps/api/prisma/migrations`.
 | `processing_batch`, `processing_batch_milk`               | One processing run, and how much of each collection it used                                                               |
 | `pack_batch`, `batch_event`                               | Packs of one size with their use-by date and status, and the history, which cannot be edited                              |
 | `order_item_pack`                                         | Which packs went into an order                                                                                            |
+| `stock_change`                                            | Stock written off or put back; it cannot be edited                                                                        |
+| `storage_place`                                           | Where packs and materials are kept                                                                                        |
+| `material`, `material_lot`, `recipe_line`                 | Materials other than milk, what was received, and what each product needs                                                 |
+| `batch_material`, `batch_by_product`                      | Materials used in a batch, and by-products                                                                                |
 | `recall`, `recall_pack`, `recall_event`                   | Recalls, the counted packs, and what was done, which cannot be edited                                                     |
 | `rate_limit`, `action_limit`                              | Login limits per network address and per email                                                                            |
 

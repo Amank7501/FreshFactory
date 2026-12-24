@@ -4,9 +4,11 @@ import {
   formatFullDate,
   formatTemperature,
   qualitySettingsSchema,
+  stockChangeLabels,
   testKindLabels,
   testStageLabels,
   type ProductUnit,
+  type StockChangeKind,
   type TestKind,
   type TestStage,
 } from '@freshfactory/contracts';
@@ -79,6 +81,17 @@ export const batchFieldLabels: Record<string, string> = {
   test: 'Test',
   passed: 'Passed',
   customers: 'Customers',
+  materials: 'Materials',
+  byProducts: 'By-products',
+  amount: 'Amount',
+  stockChange: 'What happened',
+  storagePlace: 'Storage place',
+  supplier: 'Supplier',
+  quantity: 'Amount (ml, g or pieces)',
+  warnBelow: 'Warn below (ml, g or pieces)',
+  recipe: 'Recipe',
+  expiryWarningDays: 'Days to warn before packs expire',
+  planDays: 'Days to plan ahead',
 };
 const dates = ['packedOn', 'useBy', 'licenceExpiresOn'];
 
@@ -90,6 +103,7 @@ export function showBatchField(key: string, value: unknown): string | null {
   }
   if (key === 'stage') return testStageLabels[value as TestStage] ?? String(value);
   if (key === 'kind') return testKindLabels[value as TestKind] ?? String(value);
+  if (key === 'stockChange') return stockChangeLabels[value as StockChangeKind] ?? String(value);
   if (typeof value === 'string' && dates.includes(key)) return formatFullDate(value);
   return null;
 }

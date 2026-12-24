@@ -16,6 +16,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiOkResponse, ApiTags, ApiConsumes } from '@nestjs/swagger';
 import {
   addResultSchema,
+  batchInputsSchema,
   batchFilterSchema,
   batchLinksSchema,
   batchOverviewSchema,
@@ -37,6 +38,7 @@ import {
   listOf,
   type AddResult,
   type BatchFilter,
+  type BatchInputs,
   type CorrectBatch,
   type CorrectPack,
   type CreateBatch,
@@ -120,6 +122,19 @@ export class BatchesController {
     @Body(new ZodValidationPipe(correctBatchSchema)) body: CorrectBatch,
   ) {
     return this.batches.correct({ ...actor, id: staff.id }, id, body);
+  }
+
+  @Put('batches/:id/inputs')
+  @StaffOnly({ permission: 'batches.record' })
+  @ApiBody({ schema: toOpenApi(batchInputsSchema) })
+  @ApiOkResponse({ schema: toOpenApi(batchSchema) })
+  setInputs(
+    @FromStaff() staff: CurrentStaff,
+    @FromActor() actor: Actor,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(batchInputsSchema)) body: BatchInputs,
+  ) {
+    return this.batches.setInputs({ ...actor, id: staff.id }, id, body);
   }
 
   @Post('batches/:id/packs')

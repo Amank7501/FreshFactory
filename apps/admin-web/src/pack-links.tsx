@@ -1,5 +1,6 @@
 import {
   batchLinksSchema,
+  fillResultSchema,
   formatFullDate,
   formatQuantity,
   hasPermission,
@@ -7,6 +8,7 @@ import {
   orderPacksSchema,
   packStatusLabels,
   unlinkPacksSchema,
+  type FillResult,
   type LinkedPack,
   type Preparation,
   type UnlinkPacks,
@@ -46,6 +48,52 @@ function PackName({ pack }: { pack: LinkedPack }) {
         </strong>
       )}
     </>
+  );
+}
+
+/** Fills every order of a date from free packs, and says what is missing. */
+export function FillOrders({ date }: { date: string }) {
+  const queryClient = useQueryClient();
+  const [isSaving, setIsSaving] = useState(false);
+  const [result, setResult] = useState<FillResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fill = async () => {
+    setIsSaving(true);
+    setError(null);
+    setResult(null);
+    try {
+      setResult(
+        fillResultSchema.parse(await apiSend('POST', '/admin/stock/fill-orders', { date })),
+      );
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ['batches'] });
+      setIsSaving(false);
+    }
+  };
+  return (
+    <div className="mt-4 max-w-2xl space-y-3 print:hidden">
+      <Button disabled={isSaving} onClick={() => void fill()}>
+        {isSaving ? 'Filling' : 'Fill orders from stock'}
+      </Button>
+      <p className="text-sm text-muted-foreground">
+        Uses released packs that expire first. An order can be packed only when all of its packs
+        have a batch.
+      </p>
+      {error && <Notice kind="error">{error}</Notice>}
+      {result && (
+        <Notice kind={result.missing.length > 0 ? 'error' : 'info'}>
+          {result.linked === 1 ? '1 pack was' : `${result.linked} packs were`} put into orders.
+          {result.missing.length === 0 && ' Nothing is missing.'}
+          {result.missing.map(({ packId, name, size, unit, missing }) => (
+            <span key={packId} className="block">
+              {missing} x {name}, {formatQuantity(size, unit)} missing
+            </span>
+          ))}
+        </Notice>
+      )}
+    </div>
   );
 }
 

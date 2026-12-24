@@ -1,22 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { addDays, businessDate } from '@freshfactory/contracts';
-import pg from 'pg';
-import { adminUrl, customerUrl, databaseUrl } from './environment.js';
-import { openShop, signUp } from './shop.js';
+import { adminUrl, customerUrl } from './environment.js';
+import { makeDue, openShop, releasePacks, signUp, staffApi } from './shop.js';
 import { invite, joinStaff } from './staff-login.js';
 import { expect, readEmail, test, uniqueEmail } from './support.js';
-
-/** Makes the order due today, because a browser test cannot wait for the cutoff to pass. */
-async function makeDueToday(id: string) {
-  const client = new pg.Client({ connectionString: databaseUrl });
-  await client.connect();
-  await client.query(
-    `UPDATE customer_order SET delivery_date = $2::date, cutoff_at = now() - interval '1 hour'
-     WHERE id = $1`,
-    [id, businessDate(new Date())],
-  );
-  await client.end();
-}
 
 // A 1 by 1 pixel image.
 const photo = Buffer.from(
@@ -34,7 +21,8 @@ test('an order is prepared and delivered, and a problem is solved with a refund'
 
   const ownerEmail = uniqueEmail('owner');
   await joinStaff(page, await invite(ownerEmail), ownerEmail, 'Meera');
-  const { packId, slotId, pincode } = await openShop(page);
+  const shop = await openShop(page);
+  const { packId, slotId, pincode } = shop;
 
   // The cart and checkout screens are covered by ordering.spec.ts, so this order uses the API.
   const phone = await (
@@ -65,7 +53,8 @@ test('an order is prepared and delivered, and a problem is solved with a refund'
   });
   await send(`/orders/${order.id}/payment`, {});
   await send(`/orders/${order.id}/payment/test`, { outcome: 'success' });
-  await makeDueToday(order.id);
+  const today = businessDate(new Date());
+  await makeDue(order.id, today);
 
   // The dashboard leads to the order, which moves through every step.
   await page.goto('/');
@@ -90,8 +79,11 @@ test('an order is prepared and delivered, and a problem is solved with a refund'
   await page.getByRole('link', { name: order.number }).click();
   await page.getByRole('button', { name: 'Mark as packed' }).click();
   await page.getByRole('button', { name: 'Yes, mark it' }).click();
-  await expect(page.getByRole('dialog', { name: 'Marked as packed' })).toContainText('batch');
-  await page.getByRole('button', { name: 'Close' }).click();
+  // It needs released packs first. The screen for that is covered by batches.spec.ts.
+  await expect(page.getByRole('dialog')).toContainText('2 of its packs have no batch.');
+  const packs = await releasePacks(page, shop, 5);
+  await staffApi(page)('post', '/batch-links', { date: today, slotId, packBatchId: packs.id });
+  await page.getByRole('button', { name: 'Yes, mark it' }).click();
   await expect(page.getByText(/^Packed, placed/)).toBeVisible();
   await phone.goto(`/orders/${order.id}`);
   await expect(phone.getByText('Your order is packed and waiting for delivery.')).toBeVisible();

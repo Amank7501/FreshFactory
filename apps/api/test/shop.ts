@@ -94,6 +94,90 @@ export async function openShop(t: TestApp) {
     await browser.post(`/orders/${id}/payment`);
     return (await browser.post(`/orders/${id}/payment/test`, { outcome })).body as Order;
   };
+  /** Makes a batch with packs directly in the database, for tests about something else. */
+  const makePacks = async (
+    { productId, variantId, size }: { productId: string; variantId: string; size: number },
+    packs: number,
+    options: { useBy?: string; released?: boolean; packedOn?: string; output?: number } = {},
+  ) => {
+    const { prisma } = t;
+    const day = new Date(options.packedOn ?? businessDate(new Date()));
+    const output = options.output ?? size * packs;
+    const key = () => randomUUID();
+    const farmer = await prisma.farmer.create({
+      data: { name: 'Ravi', phone: '+919876501234', location: 'Village', createdAt: new Date() },
+    });
+    const milk = await prisma.milkCollection.create({
+      data: {
+        number: `M-${key()}`,
+        requestKey: key(),
+        farmerId: farmer.id,
+        status: 'ACCEPTED',
+        session: 'MORNING',
+        date: day,
+        minute: 0,
+        quantityMl: output,
+        temperature: 60,
+        fat: 420,
+        snf: 840,
+        place: 'Village',
+        forDate: day,
+      },
+    });
+    const processor = await prisma.processor.create({
+      data: {
+        name: 'Dairy',
+        address: 'Plot 1',
+        licenceNumber: 'L-1',
+        licenceExpiresOn: new Date('2099-01-01'),
+        contactName: 'Kiran',
+        phone: '+919876501234',
+        active: false,
+      },
+    });
+    const batch = await prisma.processingBatch.create({
+      data: {
+        number: `BT-${key()}`,
+        requestKey: key(),
+        productId,
+        processorId: processor.id,
+        reference: '',
+        operator: 'Kiran',
+        date: day,
+        minute: 0,
+        output,
+        notes: '',
+        milk: { create: { collectionId: milk.id, quantityMl: output } },
+      },
+    });
+    const number = `PK-${key()}`;
+    const pack = await prisma.packBatch.create({
+      data: {
+        number,
+        requestKey: key(),
+        batchId: batch.id,
+        variantId,
+        packs,
+        packedOn: day,
+        useBy: new Date(options.useBy ?? addDays(date, 30)),
+        code: number,
+        packagingLot: '',
+      },
+    });
+    if (options.released !== false) {
+      await prisma.packBatch.update({ where: { id: pack.id }, data: { status: 'RELEASED' } });
+    }
+    return { id: pack.id, number, batchId: batch.id, milkId: milk.id };
+  };
+  /** Puts released packs into an order. */
+  const fillOrder = async (orderId: string) => {
+    const items = await t.prisma.orderItem.findMany({ where: { orderId } });
+    for (const item of items) {
+      const { id: packBatchId } = await makePacks(item, item.quantity);
+      const { id: orderItemId, quantity } = item;
+      await t.prisma.orderItemPack.create({ data: { orderItemId, packBatchId, quantity } });
+    }
+  };
   const runJobs = () => t.app.get(MaintenanceService).run();
   const minutesLater = (minutes: number) =>
     t.setTime(new Date(Date.now() + minutes * 60_000).toISOString());
@@ -102,6 +186,18 @@ export async function openShop(t: TestApp) {
       (e) => [e.type, e.amountPaise],
     );
 
-  return { owner, date, createStock, orderBody, placeOrder, pay, runJobs, minutesLater, ledger };
+  return {
+    owner,
+    date,
+    createStock,
+    orderBody,
+    placeOrder,
+    pay,
+    makePacks,
+    fillOrder,
+    runJobs,
+    minutesLater,
+    ledger,
+  };
 }
 export type Shop = Awaited<ReturnType<typeof openShop>>;

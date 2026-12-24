@@ -10,6 +10,8 @@ import {
   type SupportSettings,
   subscriptionSettingsSchema,
   type SubscriptionSettings,
+  stockSettingsSchema,
+  type StockSettings,
 } from '@freshfactory/contracts';
 import { AuditService, type AuditEntry } from '../audit/audit.service.js';
 import { changedFields } from '../common/changes.js';
@@ -59,6 +61,9 @@ const DEFAULT_COLLECTION: CollectionSettings = {
   periodDays: 10,
   documentWarningDays: 30,
 };
+
+const STOCK = 'stock_settings';
+const DEFAULT_STOCK: StockSettings = { expiryWarningDays: 2, planDays: 7 };
 
 @Injectable()
 export class SettingsService {
@@ -151,6 +156,23 @@ export class SettingsService {
         key: COLLECTION,
         value: next,
         description: 'Limits for accepting milk, settlement period and document warning',
+      });
+    }
+    return next;
+  }
+
+  async getStock(): Promise<StockSettings> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: STOCK } });
+    return stockSettingsSchema.safeParse(row?.value).data ?? DEFAULT_STOCK;
+  }
+
+  async updateStock(actor: Actor, next: StockSettings): Promise<StockSettings> {
+    const changes = changedFields(await this.getStock(), next);
+    if (changes) {
+      await this.save(actor, 'stock.settings_updated', 'Stock settings', changes, {
+        key: STOCK,
+        value: next,
+        description: 'When packs count as expiring soon, and days in the production plan',
       });
     }
     return next;

@@ -70,6 +70,10 @@ import { StaffController } from './staff/staff.controller.js';
 import { StaffService } from './staff/staff.service.js';
 import { AdminSubscriptionsController } from './subscriptions/admin-subscriptions.controller.js';
 import { PlanWorkService } from './subscriptions/plan-work.service.js';
+import { MaterialsService } from './stock/materials.service.js';
+import { ProductionService } from './stock/production.service.js';
+import { StockController } from './stock/stock.controller.js';
+import { StockService } from './stock/stock.service.js';
 import { SubscriptionsController } from './subscriptions/subscriptions.controller.js';
 import { SubscriptionsService } from './subscriptions/subscriptions.service.js';
 import { SupplyController } from './supply/supply.controller.js';
@@ -123,6 +127,7 @@ export class AppModule {
         QualitySettingsController,
         BatchesController,
         RecallsController,
+        StockController,
         NotificationsController,
         WebhookController,
       ],
@@ -170,6 +175,9 @@ export class AppModule {
         PackLinksService,
         TraceService,
         RecallsService,
+        StockService,
+        MaterialsService,
+        ProductionService,
         NotificationsService,
         MaintenanceService,
       ],

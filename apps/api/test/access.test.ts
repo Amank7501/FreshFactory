@@ -130,9 +130,33 @@ const viewBatches = [
   'GET /admin/recalls',
   'GET /admin/recalls/some-id',
 ];
+const viewStock = [
+  'GET /admin/stock/packs',
+  'GET /admin/stock/bulk',
+  'GET /admin/stock/overview',
+  'GET /admin/stock/plan',
+  'GET /admin/stock/changes',
+  'GET /admin/materials',
+  'GET /admin/recipes',
+];
+const recordStock = [
+  'POST /admin/stock/changes',
+  'PUT /admin/stock/packs/some-id/place',
+  'POST /admin/materials/some-id/lots',
+];
+const manageStock = [
+  'POST /admin/stock/fill-orders',
+  'PUT /admin/stock/settings',
+  'POST /admin/storage-places',
+  'PUT /admin/storage-places/some-id',
+  'POST /admin/materials',
+  'PUT /admin/materials/some-id',
+  'PUT /admin/recipes/some-productId',
+];
 const recordBatches = [
   'POST /admin/batches',
   'PUT /admin/batches/some-id',
+  'PUT /admin/batches/some-id/inputs',
   'POST /admin/batches/some-id/packs',
   'PUT /admin/pack-batches/some-id',
   'POST /admin/pack-batches/some-id/hold',
@@ -160,6 +184,9 @@ const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
     ...recordMilk,
     ...viewBatches,
     ...recordBatches,
+    ...viewStock,
+    ...recordStock,
+    ...manageStock,
     'GET /admin/batch-links',
     'POST /admin/batch-links',
     'POST /admin/batch-links/remove',
@@ -183,6 +210,8 @@ const allowed: Record<Exclude<StaffRole, 'OWNER_ADMIN'>, string[]> = {
     ...recordMilk,
     ...viewBatches,
     ...recordBatches,
+    ...viewStock,
+    ...recordStock,
     'POST /admin/collections/some-id/decision',
     'POST /admin/pack-batches/some-id/decision',
   ],

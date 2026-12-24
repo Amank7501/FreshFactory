@@ -41,7 +41,7 @@ export function RecallsPage() {
       >
         <div className="grow">
           <TextField
-            label="Milk, batch, pack or order number"
+            label="Milk, batch, pack, material or order number"
             name="number"
             defaultValue={number}
           />

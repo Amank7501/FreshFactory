@@ -80,11 +80,17 @@ Set `TRUST_PROXY_HOPS` to the real number of proxies on a server. Login limits u
 
 - **Release checks run in the API each time** (`batch-records.ts`), and the admin app shows the same list. A release saves the limits it was checked against.
 - **Released packs go back on hold by themselves** when their milk, batch or tests change for the worse, in the same transaction as that change.
-- **Locks are always taken in one order:** farmers, batches, then packs. This stops two people from using the same milk or packs, without deadlocks.
+- **Locks are always taken in one order:** farmers, batches, then packs (in the order of their id) and material lots. This stops two people from using the same milk or packs, without deadlocks.
 - **The database guards the links.** Triggers refuse unaccepted milk, more milk than was collected, more packs than were made, and changes to results and history.
-- **Links to orders are optional.** An order without one can still be delivered, so recalls and traces also list orders that possibly match. An order with packs that are not released cannot be marked as packed.
+- **An order is packed only from released packs.** The API explains what is missing and a trigger refuses the change. Older orders may have no link, so recalls and traces also list orders that possibly match.
 - **A recall message names the number of customers the person saw**, and is refused if that number has changed. Each customer gets one message.
 - **Test reports are private**, like farmer documents.
+
+## Stock
+
+- **Stock is counted, not stored.** `apps/api/src/stock/pack-counts.ts` adds up packs made, written off, in orders and delivered each time, so a saved total can never be wrong.
+- **Write-offs are permanent records** in `stock_change`. Putting something back is a record with a negative amount. Triggers refuse taking more than there is, also when two people act at once.
+- **Filling orders** locks the packs first and then links the earliest use-by dates. It can be repeated safely, because it only fills what is missing.
 
 ## Preparation and support
 

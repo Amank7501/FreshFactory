@@ -1,24 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { addDays, businessDate } from '@freshfactory/contracts';
-import pg from 'pg';
-import { adminUrl, customerUrl, databaseUrl } from './environment.js';
-import { openShop, signUp } from './shop.js';
+import { customerUrl } from './environment.js';
+import { acceptMilk, makeDue, openShop, signUp } from './shop.js';
 import { invite, joinStaff } from './staff-login.js';
 import { expect, readEmail, test, uniqueEmail } from './support.js';
 
 const today = businessDate(new Date());
-
-/** Makes the order due today, because a browser test cannot wait for the cutoff to pass. */
-async function makeDueToday(id: string) {
-  const client = new pg.Client({ connectionString: databaseUrl });
-  await client.connect();
-  await client.query(
-    `UPDATE customer_order SET delivery_date = $2::date, cutoff_at = now() - interval '1 hour'
-     WHERE id = $1`,
-    [id, today],
-  );
-  await client.end();
-}
 
 test('milk becomes released packs, and a recall finds the customer', async ({ page, browser }) => {
   test.setTimeout(240_000);
@@ -31,48 +18,7 @@ test('milk becomes released packs, and a recall finds the customer', async ({ pa
   const { name: product, packId, slotId, pincode } = await openShop(page);
 
   // The milk and order screens have their own tests, so these records use the API.
-  const send = async (method: 'post' | 'put', path: string, data: object) => {
-    const response = await page.request[method](`${adminUrl}/api/v1/admin${path}`, { data });
-    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
-    return response.json();
-  };
-  await send('put', '/collection-settings', {
-    maxTemperature: 80,
-    minFat: 320,
-    maxFat: 800,
-    minSnf: 830,
-    maxSnf: 950,
-    periodDays: 10,
-    documentWarningDays: 30,
-  });
-  const farmer = await send('post', '/farmers', {
-    name: `Sita ${randomUUID().slice(0, 8)}`,
-    phone: '9876501234',
-    location: 'Village',
-    cows: 1,
-    buffaloes: 0,
-    dailySupplyMl: null,
-    agreementFrom: null,
-    agreementUntil: null,
-    active: true,
-  });
-  const recorded = await send('post', '/collections', {
-    requestKey: randomUUID(),
-    farmerId: farmer.id,
-    session: 'MORNING',
-    date: today,
-    minute: 0,
-    quantityMl: 10_000,
-    place: 'Village',
-    temperature: 60,
-    fat: 420,
-    snf: 840,
-    forDate: today,
-  });
-  const milk = await send('post', `/collections/${recorded.id}/decision`, {
-    version: recorded.version,
-    decision: 'ACCEPTED',
-  });
+  const milk = await acceptMilk(page, 10_000);
 
   const phone = await (await browser.newContext({ baseURL: customerUrl })).newPage();
   await phone.goto('/account');
@@ -101,7 +47,7 @@ test('milk becomes released packs, and a recall finds the customer', async ({ pa
     });
     await post(`/orders/${placed.id}/payment`, {});
     await post(`/orders/${placed.id}/payment/test`, { outcome: 'success' });
-    await makeDueToday(placed.id);
+    await makeDue(placed.id, today);
     return placed;
   })();
 
@@ -218,7 +164,7 @@ test('milk becomes released packs, and a recall finds the customer', async ({ pa
   await expect(page.getByRole('heading', { name: /closed$/ })).toBeVisible();
 
   await nav.getByRole('link', { name: 'Trace & recall' }).click();
-  await page.getByLabel('Milk, batch, pack or order number').fill(order.number);
+  await page.getByLabel('Milk, batch, pack, material or order number').fill(order.number);
   await page.getByRole('button', { name: 'Trace' }).click();
   await expect(page.getByRole('link', { name: milk.number })).toBeVisible();
   await capture('trace');

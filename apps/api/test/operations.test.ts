@@ -32,6 +32,7 @@ const move = (browser: Browser, ids: string[], from: string, to: string, reason?
   browser.post('/admin/orders/status', { orderIds: ids, from, to, reason });
 const deliver = async (order: Order) => {
   t.setTime(`${order.date}T06:00:00Z`);
+  await shop.fillOrder(order.id);
   await move(ops, [order.id], 'CONFIRMED', 'PREPARING');
   await move(ops, [order.id], 'PREPARING', 'PACKED');
   await move(ops, [order.id], 'PACKED', 'DELIVERED');
@@ -51,6 +52,9 @@ describe('preparing orders', () => {
     expect((await move(ops, [order.id], 'CONFIRMED', 'PACKED')).status).toBe(422);
     expect((await move(ops, [order.id], 'CONFIRMED', 'PREPARING')).body.changed).toBe(1);
     expect((await browser.post(`/orders/${order.id}/cancel`)).status).toBe(409);
+    const noPacks = await move(ops, [order.id], 'PREPARING', 'PACKED');
+    expect(noPacks.body.problems[0].message).toContain('2 of its packs have no batch');
+    await shop.fillOrder(order.id);
     expect((await move(ops, [order.id], 'PREPARING', 'PACKED')).body.changed).toBe(1);
     const tooSoon = await move(ops, [order.id], 'PACKED', 'DELIVERED');
     expect(tooSoon.body.problems[0].message).toBe('It is not the delivery date yet.');
@@ -124,6 +128,7 @@ describe('preparing orders', () => {
     expect(await slotOf()).toMatchObject({ isFinal: false, orders: 2, items: [{ total: 4 }] });
     t.setTime(first.order.cutoffAt);
     await move(ops, [first.order.id, second.order.id], 'CONFIRMED', 'PREPARING');
+    await shop.fillOrder(first.order.id);
     await move(ops, [first.order.id], 'PREPARING', 'PACKED');
     expect(await slotOf()).toMatchObject({
       isFinal: true,

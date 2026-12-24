@@ -16,6 +16,7 @@ import {
   releaseChecks,
   testProblems,
   type Batch,
+  type BatchInputs,
   type BatchFilter,
   type BatchOverview,
   type BatchPack,
@@ -37,6 +38,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { lockFarmer } from '../farmers/lock-farmer.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { newNumber } from '../orders/numbers.js';
+import { removedSelect, sumOf } from '../stock/pack-counts.js';
 import { SettingsService } from '../settings/settings.service.js';
 import {
   addBatchEvent,
@@ -95,8 +97,15 @@ const detailInclude = {
         where: { orderItem: { order: { status: { not: 'CANCELLED' } } } },
         select: { quantity: true },
       },
+      changes: removedSelect,
     },
   },
+  changes: removedSelect,
+  materials: {
+    orderBy: { lot: { number: 'asc' } },
+    include: { lot: { include: { material: true, batches: true, changes: removedSelect } } },
+  },
+  byProducts: { orderBy: { position: 'asc' } },
   milk: {
     orderBy: { collection: { number: 'asc' } },
     include: {
@@ -104,6 +113,7 @@ const detailInclude = {
         include: {
           farmer: { select: { name: true } },
           batches: true,
+          changes: removedSelect,
           results: resultsInclude,
           recalls: recallLink,
         },
@@ -191,6 +201,7 @@ export class BatchesService {
       include: {
         farmer: { select: { name: true } },
         batches: true,
+        changes: removedSelect,
         results: { orderBy: { position: 'asc' } },
       },
       orderBy: [{ date: 'desc' }, { minute: 'desc' }, { id: 'asc' }],
@@ -203,7 +214,7 @@ export class BatchesService {
           number: row.number,
           farmerName: row.farmer.name,
           date: fromDateColumn(row.date),
-          leftMl: row.quantityMl - usedMl(row.batches),
+          leftMl: row.quantityMl - usedMl(row.batches) - sumOf(row.changes),
         }))
         .filter(({ leftMl }) => leftMl > 0),
     };
@@ -216,6 +227,7 @@ export class BatchesService {
     const results = row.results.map(toResult);
     const recalls = [...row.recalls, ...row.milk.flatMap(({ collection }) => collection.recalls)];
     const packRecalls = row.packs.flatMap((pack) => pack.recalls.map(({ recall }) => recall));
+    const packed = row.packs.reduce((sum, pack) => sum + pack.packs * pack.variant.size, 0);
     const rule = row.product.processRule && toRule(row.product.processRule);
     const facts = {
       today: businessDate(this.clock.now()),
@@ -256,7 +268,8 @@ export class BatchesService {
           ...summary,
           version: pack.version,
           packagingLot: pack.packagingLot,
-          linked: pack.items.reduce((sum, item) => sum + item.quantity, 0),
+          linked: sumOf(pack.items),
+          removed: sumOf(pack.changes),
           checks: releaseChecks({ ...facts, ...summary, recalls: [...new Set(numbers)] }),
         };
       }),
@@ -267,7 +280,26 @@ export class BatchesService {
         date: fromDateColumn(collection.date),
         status: collection.status,
         quantityMl,
-        availableMl: collection.quantityMl - usedMl(collection.batches) + quantityMl,
+        availableMl:
+          collection.quantityMl -
+          usedMl(collection.batches) -
+          sumOf(collection.changes) +
+          quantityMl,
+      })),
+      notPacked: row.output === null ? null : row.output - packed - sumOf(row.changes),
+      materials: row.materials.map(({ lotId, quantity, lot }) => ({
+        lotId,
+        number: lot.number,
+        name: lot.material.name,
+        unit: lot.material.unit,
+        quantity,
+        available: lot.quantity - sumOf(lot.batches) - sumOf(lot.changes) + quantity,
+      })),
+      byProducts: row.byProducts.map(({ name, quantity, unit, outcome }) => ({
+        name,
+        quantity,
+        unit,
+        outcome,
       })),
       tests,
       results,
@@ -318,9 +350,17 @@ export class BatchesService {
       const row = await lockBatch(tx, id);
       checkVersion(row.version, version);
 
-      const { product, packs } = await tx.processingBatch.findUniqueOrThrow({
+      const {
+        product,
+        packs,
+        changes: removals,
+      } = await tx.processingBatch.findUniqueOrThrow({
         where: { id },
-        include: { product: true, packs: { include: { variant: true } } },
+        include: {
+          product: true,
+          packs: { include: { variant: true } },
+          changes: removedSelect,
+        },
       });
       const current = {
         ...toFields(row),
@@ -337,9 +377,10 @@ export class BatchesService {
         throw new ConflictException('Packs are recorded, so the product cannot change.');
       }
       const packed = packs.reduce((sum, pack) => sum + pack.packs * pack.variant.size, 0);
-      if (packs.length > 0 && (fields.output ?? 0) < packed) {
+      const gone = packed + sumOf(removals);
+      if ((fields.output ?? 0) < gone) {
         throw new ConflictException(
-          `The recorded packs already hold ${formatQuantity(packed, product.unit)}.`,
+          `Packs and written-off stock already make ${formatQuantity(gone, product.unit)}.`,
         );
       }
       if (packs.some((pack) => fromDateColumn(pack.packedOn) < fields.date)) {
@@ -371,6 +412,109 @@ export class BatchesService {
       }
     });
     return this.get(id);
+  }
+
+  /** Replaces the materials and by-products. Other materials need a new release decision. */
+  async setInputs(actor: StaffActor, id: string, input: BatchInputs): Promise<Batch> {
+    const { version, reason, materials, byProducts } = input;
+    await this.prisma.$transaction(async (tx) => {
+      const row = await lockBatch(tx, id);
+      checkVersion(row.version, version);
+      const links = await tx.batchMaterial.findMany({ where: { batchId: id } });
+      const lotIds = [...new Set([...links, ...materials].map((link) => link.lotId))];
+      await tx.$queryRaw`
+        SELECT id FROM material_lot WHERE id = ANY(${lotIds}) ORDER BY id FOR UPDATE`;
+      const before = await this.describeInputs(tx, id);
+      const kept = materials.map((material) => material.lotId);
+      await tx.batchMaterial.deleteMany({ where: { batchId: id, lotId: { notIn: kept } } });
+      for (const { lotId, quantity } of materials) {
+        if (links.some((link) => link.lotId === lotId && link.quantity === quantity)) continue;
+        await this.checkLot(tx, fromDateColumn(row.date), id, lotId, quantity);
+        await tx.batchMaterial.upsert({
+          where: { batchId_lotId: { batchId: id, lotId } },
+          create: { batchId: id, lotId, quantity },
+          update: { quantity },
+        });
+      }
+      await tx.batchByProduct.deleteMany({ where: { batchId: id } });
+      await tx.batchByProduct.createMany({
+        data: byProducts.map((item, position) => ({ ...item, position, batchId: id })),
+      });
+
+      const changes = changedFields(before, await this.describeInputs(tx, id));
+      if (!changes) return;
+      const names = Object.keys(changes.after) as (keyof typeof before)[];
+      if (!reason && names.some((name) => before[name].length > 0)) throw needsReason();
+      await tx.processingBatch.update({ where: { id }, data: { version: version + 1 } });
+      const at = this.clock.now();
+      await addBatchEvent(tx, actor, { batchId: id, type: 'CORRECTED', at, reason, ...changes });
+      await this.audit.record(tx, {
+        actorId: actor.id,
+        requestId: actor.requestId,
+        action: 'batch.corrected',
+        entityType: 'processing_batch',
+        entityId: id,
+        entityLabel: row.number,
+        reason,
+        ...changes,
+      });
+      if (names.includes('materials')) {
+        const why = `The materials were corrected${reason ? `: ${reason}` : ''}`;
+        await holdPacks(tx, this.audit, actor, { batchId: id }, at, why);
+      }
+    });
+    return this.get(id);
+  }
+
+  private async checkLot(
+    tx: Transaction,
+    date: string,
+    batchId: string,
+    lotId: string,
+    quantity: number,
+  ): Promise<void> {
+    const lot = await tx.materialLot.findUnique({
+      where: { id: lotId },
+      include: {
+        material: true,
+        batches: { where: { batchId: { not: batchId } } },
+        changes: removedSelect,
+      },
+    });
+    if (!lot) throw new NotFoundException('Material not found.');
+    const { number, material, receivedOn, useBy } = lot;
+    const label = `${material.name}, ${number}`;
+    if (fromDateColumn(receivedOn) > date) {
+      throw new ConflictException(`${label} arrived after the processing date.`);
+    }
+    if (useBy && fromDateColumn(useBy) < date) {
+      throw new ConflictException(`${label} had expired on the processing date.`);
+    }
+    const left = lot.quantity - sumOf(lot.batches) - sumOf(lot.changes);
+    if (quantity > left) {
+      throw new ConflictException(`${label}: only ${formatQuantity(left, material.unit)} left.`);
+    }
+  }
+
+  /** Written so that the history can be read without looking anything up. */
+  private async describeInputs(tx: Transaction, batchId: string) {
+    const [materials, byProducts] = await Promise.all([
+      tx.batchMaterial.findMany({
+        where: { batchId },
+        include: { lot: { include: { material: true } } },
+      }),
+      tx.batchByProduct.findMany({ where: { batchId }, orderBy: { position: 'asc' } }),
+    ]);
+    return {
+      materials: materials
+        .map(({ quantity, lot: { number, material } }) => {
+          return `${material.name} ${number} (${formatQuantity(quantity, material.unit)})`;
+        })
+        .sort(),
+      byProducts: byProducts.map(({ name, quantity, unit, outcome }) => {
+        return `${name} (${formatQuantity(quantity, unit)})${outcome ? `: ${outcome}` : ''}`;
+      }),
+    };
   }
 
   // ---- Packs ----
@@ -419,8 +563,9 @@ export class BatchesService {
       const saved = batch.packs.find((p) => p.id === id)!;
       const source = { ...batch, productId: batch.product.id };
       const fields = await this.checkPacks(tx, source, saved.size, details, reason, pack);
-      if (fields.packs < saved.linked) {
-        throw new ConflictException(`${saved.linked} of these packs are already in orders.`);
+      const gone = saved.linked + saved.removed;
+      if (fields.packs < gone) {
+        throw new ConflictException(`${gone} of these packs are in orders or written off.`);
       }
       const changes = changedFields(toPackFields(pack), {
         ...fields,
@@ -560,8 +705,9 @@ export class BatchesService {
       include: { variant: true },
     });
     const filled = others.reduce((sum, pack) => sum + pack.packs * pack.variant.size, 0);
-    if (filled + packs * size > batch.output) {
-      throw new ConflictException('These packs hold more than the batch produced.');
+    const removed = await tx.stockChange.findMany({ where: { batchId: batch.id } });
+    if (filled + packs * size + sumOf(removed) > batch.output) {
+      throw new ConflictException('These packs hold more than the batch has left.');
     }
 
     const rule = await tx.processRule.findUnique({ where: { productId: batch.productId } });
@@ -633,6 +779,7 @@ export class BatchesService {
       where: { id: { in: links.map((link) => link.collectionId) } },
       include: {
         batches: { where: { batchId: { not: batchId } } },
+        changes: removedSelect,
         results: { orderBy: { position: 'asc' } },
         recalls: { select: { id: true } },
       },
@@ -647,7 +794,7 @@ export class BatchesService {
       if (failed) throw new ConflictException(`${row.number}: ${failed}`);
       if (row.recalls.length > 0) throw new ConflictException(`${row.number} is recalled.`);
       if (fromDateColumn(row.date) > date) throw processedTooEarly();
-      const left = row.quantityMl - usedMl(row.batches);
+      const left = row.quantityMl - usedMl(row.batches) - sumOf(row.changes);
       if (quantityMl > left) {
         throw new ConflictException(`${row.number}: only ${formatQuantity(left, 'ML')} left.`);
       }

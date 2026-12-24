@@ -45,7 +45,10 @@ export async function holdPacks(
   at: Date,
   reason: string,
 ): Promise<void> {
-  const packs = await tx.packBatch.findMany({ where: { ...where, status: 'RELEASED' } });
+  const packs = await tx.packBatch.findMany({
+    where: { ...where, status: 'RELEASED' },
+    orderBy: { id: 'asc' },
+  });
   for (const { id, batchId, number } of packs) {
     await tx.packBatch.update({
       where: { id },

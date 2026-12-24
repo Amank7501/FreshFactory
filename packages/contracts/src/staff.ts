@@ -62,14 +62,16 @@ export const permissions = [
   'settlements.approve',
   /** Seeing and changing a farmer's bank or UPI details. */
   'farmers.payment',
-  /** Seeing batches, tests and recalls, and tracing. */
+  /** Seeing batches, stock, tests and recalls, and tracing. */
   'batches.view',
-  /** Recording batches, packs and test results, putting packs on hold and starting a recall. */
+  /** Recording batches, packs, stock changes and test results, holding packs and starting a recall. */
   'batches.record',
   /** Releasing and rejecting packs. */
   'batches.release',
   /** Recording which packs went into which orders. */
   'batches.link',
+  /** Setting materials, recipes, storage places and stock warnings. */
+  'stock.manage',
   /** Setting tests, limits, shelf life and processors. */
   'quality.manage',
   /** Messaging customers about a recall and closing it. */
@@ -98,6 +100,7 @@ const permissionsByRole: Record<StaffRole, readonly Permission[]> = {
     'batches.view',
     'batches.record',
     'batches.link',
+    'stock.manage',
   ],
   QC_OPERATOR: [
     'farmers.view',

@@ -102,13 +102,24 @@ These are the rules the software must enforce.
 - Packs wait until someone releases them. Release needs accepted milk, a valid processor licence, heating and cooling inside the limits, every required test passed, a use-by date that has not passed, and no recall.
 - After a failed batch test, only an Owner/Admin can release, even if a repeated test passes. Repeating a test needs a reason, and the first result stays.
 - Released packs go back on hold when their record is corrected, their milk is held or rejected, or a test fails.
-- Only released packs that last until the delivery date can be linked to an order. An order with other packs cannot be marked as packed. An order without a link can, with a warning.
+- Only released packs that last until the delivery date can be linked to an order. An order can be marked as packed only when every pack in it has a released batch.
 - Records are corrected with a reason and the old values are kept.
+
+## Stock and materials
+
+- Stock is what was made, less what was written off and delivered. Free packs are released, not expired and not in an order.
+- Filling a date's orders takes the packs that expire first, and only packs that last until the delivery date. The earliest date and oldest order go first.
+- Packs of a packed order stay in it. Move the order back to Preparing to change them.
+- Milk, unpacked product, packs and materials are written off with a kind and a reason. A mistake is put back with its own record, and nothing is erased. Packs in an order cannot be written off.
+- Recalled packs are not in stock. They are counted in their recall.
+- Other materials are optional. They are received by lot, and used in a batch by lot. Changing the materials of a batch puts its released packs on hold. Expired materials cannot be used.
+- The production plan compares orders and plans with free packs for a number of days. It adds the usual milk buffer.
+- An Owner/Admin or Operations Manager sets how early to warn before packs expire and how many days to plan.
 
 ## Recalls
 
 - A recall starts from milk, a batch or packs, and blocks every pack made from it for good. It cannot be undone.
-- It lists orders linked to those packs, and separately orders that possibly have them because no batch was recorded.
+- It lists orders linked to those packs, and separately orders that possibly have them because no batch was recorded. That can only be older orders.
 - An Owner/Admin decides about the message. It goes once to each customer whose order was packed or delivered.
 - It can be closed once every pack is counted as kept aside, destroyed or not recovered.
 
@@ -120,7 +131,7 @@ These are the rules the software must enforce.
 - Owner/Admin manages products, prices and areas. Operations Manager can change daily limits and single dates. Support can only view them. Both can view orders, customers, plans and balances, handle tickets, skip, pause or cancel a plan with a reason, and ask for unused money to be returned. Operations Manager can also prepare orders, send replacements and plan supply.
 - Owner/Admin, Operations Manager and QC Operator see farmers and record milk. Only Owner/Admin and QC Operator decide about it. One person may do both, and both names are kept.
 - Owner/Admin and Operations Manager change farmers, open their documents and prepare settlements. Only an Owner/Admin sets rates and limits, approves and marks as paid.
-- Owner/Admin, Operations Manager and QC Operator view and record batches and tests, and start recalls. Only Owner/Admin and QC Operator release or reject packs. Only Owner/Admin and Operations Manager link packs to orders. Only an Owner/Admin changes quality settings, messages customers and closes recalls.
+- Owner/Admin, Operations Manager and QC Operator view and record batches and tests, and start recalls. Only Owner/Admin and QC Operator release or reject packs. The same three view stock, receive materials and write stock off. Only Owner/Admin and Operations Manager link packs to orders, fill orders from stock, and set materials, recipes and storage places. Only an Owner/Admin changes quality settings, messages customers and closes recalls.
 - QC Operators see order numbers in a trace or recall, but no customer details.
 - Only an Owner/Admin sees a farmer's bank or UPI details. Each look and change is recorded, without the values.
 - There is always at least one active Owner/Admin.

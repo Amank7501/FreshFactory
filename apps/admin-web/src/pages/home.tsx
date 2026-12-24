@@ -19,6 +19,7 @@ import { Link } from 'react-router';
 import { useBatchOverview } from '../batches.js';
 import { useMilkOverview } from '../milk.js';
 import { useStaff } from '../session.js';
+import { packCount, useStockOverview } from '../stock.js';
 
 const REFRESH_EVERY_MS = 60_000;
 
@@ -30,7 +31,12 @@ export function HomePage() {
     <>
       <h1 className="text-2xl font-bold">Hello, {staff.name}</h1>
       {canSeeMilk && <Milk />}
-      {hasPermission(staff.role, 'batches.view') && <Batches />}
+      {hasPermission(staff.role, 'batches.view') && (
+        <>
+          <Batches />
+          <Stock />
+        </>
+      )}
       {canSeeWork && <Work canOpenTickets={hasPermission(staff.role, 'tickets.handle')} />}
       {!canSeeWork && !canSeeMilk && (
         <p className="mt-2 text-muted-foreground">
@@ -135,6 +141,53 @@ function Batches() {
             {formatDate(expiresOn)}
           </li>
         ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Only what needs someone's action. */
+function Stock() {
+  const { data } = useStockOverview();
+  if (!data) return null;
+  const { missing, expiredPacks, expiringPacks, lowMaterials } = data;
+  if (missing.length + expiredPacks + expiringPacks + lowMaterials.length === 0) return null;
+  return (
+    <section className="mt-6" aria-labelledby="stock-heading">
+      <h2 id="stock-heading" className="text-lg font-semibold">
+        Stock
+      </h2>
+      <ul className="mt-2 space-y-1">
+        {missing.map((line) => (
+          <li key={`${line.date} ${line.packId}`} className="text-destructive">
+            {formatDate(line.date)}: {line.missing} x {line.name},{' '}
+            {formatQuantity(line.size, line.unit)}{' '}
+            <Link to="/stock/plan" className="underline">
+              missing
+            </Link>
+          </li>
+        ))}
+        {expiredPacks > 0 && (
+          <li className="text-destructive">
+            <Link to="/stock" className="underline">
+              {packCount(expiredPacks)} expired and still in stock
+            </Link>
+          </li>
+        )}
+        {expiringPacks > 0 && (
+          <li>
+            <Link to="/stock" className="underline">
+              {packCount(expiringPacks)} free that expire soon
+            </Link>
+          </li>
+        )}
+        {lowMaterials.length > 0 && (
+          <li>
+            <Link to="/stock/materials" className="underline">
+              Running low: {lowMaterials.join(', ')}
+            </Link>
+          </li>
+        )}
       </ul>
     </section>
   );

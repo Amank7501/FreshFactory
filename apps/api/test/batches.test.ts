@@ -33,7 +33,7 @@ const rule = {
   shelfLifeDays: 5,
 };
 const processor = {
-  name: 'Test Dairy',
+  name: `Test Dairy ${randomUUID()}`,
   address: 'Plot 1, Bengaluru',
   licenceNumber: 'LIC-1',
   licenceExpiresOn: addDays(today, 200),
@@ -225,10 +225,10 @@ beforeAll(async () => {
   };
   farmerId = ok<{ id: string }>(await manager.post('/admin/farmers', farmer), 201).id;
   ok(await owner.post('/admin/processors', processor), 204);
-  const { processors } = ok<{ processors: { id: string }[] }>(
+  const { processors } = ok<{ processors: { id: string; name: string }[] }>(
     await qc.get('/admin/quality-settings'),
   );
-  processorId = processors[0]!.id;
+  processorId = processors.find(({ name }) => name === processor.name)!.id;
 });
 afterAll(() => t.app.close());
 
@@ -516,15 +516,25 @@ describe('packs in orders', () => {
     expect(ok(await link(stock, batch))).toEqual({ linked: 2, stillMissing: 0 });
   });
 
-  it('warn when missing, and stop packing when they are not released', async () => {
+  it('are needed, and must be released, before an order is packed', async () => {
     const stock = await newStock();
     const batch = await released(stock);
     const [plain, linked] = [await orderFor(stock), await orderFor(stock)];
     await move(plain.id, 'CONFIRMED', 'PREPARING');
-    expect((await move(plain.id, 'PREPARING', 'PACKED')).warnings[0]!.message).toBe(
-      'No batch is recorded for 2 of its packs.',
-    );
+    expect((await move(plain.id, 'PREPARING', 'PACKED')).problems).toEqual([
+      {
+        number: plain.number,
+        message: '2 of its packs have no batch. Fill the orders from stock first.',
+      },
+    ]);
     ok(await link(stock, batch));
+    expect((await move(plain.id, 'PREPARING', 'PACKED')).changed).toBe(1);
+    const takeOut = {
+      packBatchId: batch.packs[0]!.id,
+      from: { orderId: plain.id },
+      reason: 'Wrong crate',
+    };
+    expect((await manager.post('/admin/batch-links/remove', takeOut)).status).toBe(409);
     await move(linked.id, 'CONFIRMED', 'PREPARING');
     const pack = (await read(batch.id)).packs[0]!;
     ok(
@@ -559,10 +569,12 @@ describe('tracing and recalls', () => {
     const second = await orderFor(stock, customer);
     ok(await link(stock, mixed));
     const unlinked = await orderFor(stock);
-    for (const { id } of [first, second, unlinked]) {
+    for (const { id } of [first, second]) {
       await move(id, 'CONFIRMED', 'PREPARING');
       await move(id, 'PREPARING', 'PACKED');
     }
+    // Orders from before batches were needed can be packed without one.
+    await t.prisma.customerOrder.update({ where: { id: unlinked.id }, data: { status: 'PACKED' } });
 
     const forward = await trace(manager, bad.number.toLowerCase());
     expect(forward.batches.map((b) => b.id).sort()).toEqual([mixed.id, split.id].sort());

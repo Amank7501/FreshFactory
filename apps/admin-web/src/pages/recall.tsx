@@ -267,7 +267,10 @@ function CountDialog({ id, pack, onClose }: { id: string; pack: RecallPack; onCl
   return (
     <Dialog title={`Count ${pack.number}`} onClose={onClose}>
       <form {...form.formProps} className="space-y-5">
-        <p>{pack.packs} packs were made. Enter where all of them are now.</p>
+        <p>
+          {pack.packs} packs were made. Enter where all of them are now. Packs that were written off
+          earlier count as destroyed.
+        </p>
         <TextField
           label="Kept aside"
           name="kept"

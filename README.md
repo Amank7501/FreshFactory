@@ -60,6 +60,10 @@ Before milk can be accepted, an Owner/Admin sets the limits at the bottom of the
 
 Before packs can be released, an Owner/Admin adds a processor, the processing rules of each product and any extra tests under Quality settings. The app has no default safety values.
 
+### Stock
+
+An order can be packed only when all of its packs come from a released batch. Open Preparation and press "Fill orders from stock". Materials, recipes and storage places under Stock are optional.
+
 ### Google login
 
 Optional, and hidden until its keys are set. Follow [the Google login guide](docs/GOOGLE_LOGIN.md).

@@ -17,6 +17,7 @@ const links: { to: string; label: string; permission: Permission }[] = [
   { to: '/tickets', label: 'Tickets', permission: 'tickets.handle' },
   { to: '/collections', label: 'Collection', permission: 'farmers.view' },
   { to: '/batches', label: 'Batches', permission: 'batches.view' },
+  { to: '/stock', label: 'Stock', permission: 'batches.view' },
   { to: '/recalls', label: 'Trace & recall', permission: 'batches.view' },
   { to: '/farmers', label: 'Farmers', permission: 'farmers.view' },
   { to: '/settlements', label: 'Settlements', permission: 'settlements.prepare' },
